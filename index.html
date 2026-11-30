@@ -129,13 +129,14 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '30/11 17:45';
+const VERSAO = '30/11 18:40';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
 let eu = null;
 let regs = LS.get('treino_regs', {});
 let cargas = LS.get('treino_cargas', { C: {}, L: {} });
+let perfil = LS.get('treino_perfil', { C: {}, L: {} }); if (!perfil.C) perfil.C = {}; if (!perfil.L) perfil.L = {};
 let db = null, modo = 'carregando', semPermissao = false;
 let tela = 'taverna', tabTreino = null, exAtual = 0, celebrou = LS.get('treino_celebrou', {});
 
@@ -148,7 +149,10 @@ function limparReg(id, d) {
     const a = d.feitos && Array.isArray(d.feitos[i]) ? d.feitos[i] : [];
     feitos[i] = Array.from({ length: nSets(i) }, (_, k) => a[k] === true);
   }
-  return { data: d.data, heroi: d.heroi, treino: d.treino, feitos, cardio: d.cardio === true, finalizado: d.finalizado === true, atualizado: Number(d.atualizado) || 0 };
+  const e = d.esteira && typeof d.esteira === 'object' ? d.esteira : null;
+  const nn = (v, max) => (typeof v === 'number' && isFinite(v) && v >= 0 && v <= max ? Math.round(v * 10) / 10 : 0);
+  const esteira = e && nn(e.min, 300) > 0 ? { min: nn(e.min, 300), incl: nn(e.incl, 40), vel: nn(e.vel, 25), kcal: Math.round(nn(e.kcal, 5000)) } : null;
+  return { data: d.data, heroi: d.heroi, treino: d.treino, feitos, cardio: d.cardio === true, esteira, finalizado: d.finalizado === true, atualizado: Number(d.atualizado) || 0 };
 }
 for (const k of Object.keys(regs)) { const r = limparReg(k, regs[k]); if (r) regs[k] = r; else delete regs[k]; }
 
@@ -166,7 +170,15 @@ function cardioRelogio(h, data) {
   const r = typeof saude !== 'undefined' ? saude[(data || hoje()) + '_' + h] : null;
   return r ? r.treinos.find(t => TIPOS_CARDIO.includes(t.tipo) && t.min >= 15) || null : null;
 }
-const cardioFeito = (h, t, data) => { const r = regDe(h, t, data); return !!(r && r.cardio) || !!cardioRelogio(h, data); };
+const cardioFeito = (h, t, data) => { const r = regDe(h, t, data); return !!(r && (r.cardio || r.esteira)) || !!cardioRelogio(h, data); };
+// gasto na esteira (fórmula de caminhada do ACSM): VO2 = 0,1·v + 1,8·v·inclinação + 3,5 (ml/kg/min); 5 kcal por litro de O2
+function kcalEsteira(min, incl, vel, peso) {
+  if (!(min > 0 && vel > 0 && peso > 0)) return 0;
+  const v = vel * 1000 / 60, g = (incl || 0) / 100;
+  const vo2 = 0.1 * v + 1.8 * v * g + 3.5;
+  return Math.round(vo2 * peso / 1000 * 5 * min);
+}
+function esteirasDoDia(h, data) { return Object.values(regs).filter(r => r.heroi === h && r.data === data && r.esteira).map(r => r.esteira); }
 const completo = r => !!r && exCount(r) === TREINOS[r.treino].lista.length && (!CARDIO_EM[r.treino] || cardioFeito(r.heroi, r.treino, r.data));
 
 function xpDe(r) {
@@ -203,13 +215,14 @@ function comboJuntos() {
 // ---------- gravação ----------
 let gravando = false; const pendentes = new Set(); const tentativas = {}; let ultimaGravacao = '';
 const limite = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: 'demorou' }), ms))]);
-function salvarLocal() { LS.set('treino_regs', regs); LS.set('treino_cargas', cargas); }
+function salvarLocal() { LS.set('treino_regs', regs); LS.set('treino_cargas', cargas); LS.set('treino_perfil', perfil); }
 function salvar(id) { salvarLocal(); if (!db || semPermissao) return; pendentes.add(id); flush(); }
 async function flush() {
   if (gravando || !pendentes.size) return;
   const id = pendentes.values().next().value; pendentes.delete(id); gravando = true;
   try {
-    if (id.startsWith('carga_')) await limite(db.collection('cargas').doc(id.slice(6)).set(cargas[id.slice(6)] || {}), 20000);
+    if (id.startsWith('perfil_')) await limite(db.collection('perfil').doc(id.slice(7)).set(perfil[id.slice(7)] || {}), 20000);
+    else if (id.startsWith('carga_')) await limite(db.collection('cargas').doc(id.slice(6)).set(cargas[id.slice(6)] || {}), 20000);
     else if (id.startsWith('saude_')) { const k = id.slice(6); if (saude[k]) await limite(db.collection('saude').doc(k).set(saude[k]), 20000); }
     else if (regs[id]) await limite(db.collection('registros').doc(id).set(regs[id]), 20000);
     delete tentativas[id]; const ag = new Date(); ultimaGravacao = pad(ag.getHours()) + ':' + pad(ag.getMinutes());
@@ -354,7 +367,7 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
 const nf = n => Math.round(n).toLocaleString('pt-BR');
 function somaDias(h, dias) {
   const t = { passos: 0, kcal: 0, kcalTreino: 0, n: 0, m: 0, comDado: 0 };
-  dias.forEach(s => { const r = saudeDe(h, s); if (!r) return; t.comDado++; t.passos += r.passos; t.kcal += r.kcalTotais; r.treinos.forEach(w => { t.kcalTreino += w.kcal; t.m += w.m; t.n++; }); });
+  dias.forEach(s => { esteirasDoDia(h, s).forEach(e => { t.kcalTreino += e.kcal; t.n++; }); const r = saudeDe(h, s); if (!r) return; t.comDado++; t.passos += r.passos; t.kcal += r.kcalTotais; r.treinos.forEach(w => { t.kcalTreino += w.kcal; t.m += w.m; t.n++; }); });
   return t;
 }
 function painelRelogio() {
@@ -364,9 +377,10 @@ function painelRelogio() {
     const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - gOff); const s = ymd(d);
     titulo = gOff === 0 ? 'Hoje' : gOff === 1 ? 'Ontem' : dataBonita(s);
     const linha = h => {
-      const r = saudeDe(h, s); const kt = kcalTreinos(r);
-      const treinos = r && r.treinos.length ? r.treinos.map(t => `<div class="row" style="justify-content:space-between;font-size:14px;gap:6px"><span>${esc(t.tipo)} <span class="mut" style="font-size:12px">${esc(t.inicio)} · ${t.min} min${t.m >= 100 ? ' · ' + kmFmt(t.m) + ' km' : ''}</span></span><b class="gold" style="white-space:nowrap">${t.kcal} kcal</b></div>`).join('')
-        : `<div class="mut" style="font-size:13px">Nenhum treino no relógio</div>`;
+      const r = saudeDe(h, s); const est = esteirasDoDia(h, s); const kt = kcalTreinos(r) + est.reduce((a, e) => a + e.kcal, 0);
+      const manual = est.map(e => `<div class="row" style="justify-content:space-between;font-size:14px;gap:6px"><span>Esteira <span class="mut" style="font-size:12px">${e.min} min · ${String(e.incl).replace('.', ',')}% · ${String(e.vel).replace('.', ',')} km/h</span></span><b class="gold" style="white-space:nowrap">${e.kcal} kcal</b></div>`).join('');
+      const treinos = manual + (r && r.treinos.length ? r.treinos.map(t => `<div class="row" style="justify-content:space-between;font-size:14px;gap:6px"><span>${esc(t.tipo)} <span class="mut" style="font-size:12px">${esc(t.inicio)} · ${t.min} min${t.m >= 100 ? ' · ' + kmFmt(t.m) + ' km' : ''}</span></span><b class="gold" style="white-space:nowrap">${t.kcal} kcal</b></div>`).join('')
+        : (manual ? '' : `<div class="mut" style="font-size:13px">Nenhum treino no relógio</div>`));
       return `<div style="display:flex;flex-direction:column;gap:5px">
         <span class="${HEROI[h].css}" style="font-weight:800;font-size:16px">${HEROI[h].nome}</span>
         <div class="grid2" style="gap:6px"><div class="painel" style="padding:4px 8px"><b style="font-size:18px">${r ? nf(r.passos) : '—'}</b><div class="mut" style="font-size:12px">passos</div></div><div class="painel" style="padding:4px 8px"><b class="gold" style="font-size:18px">${r && r.kcalTotais ? nf(r.kcalTotais) : '—'}</b><div class="mut" style="font-size:12px">kcal gastas no dia</div></div></div>
@@ -420,17 +434,56 @@ function marcarCardio(t) {
   if (completo(r) && !celebrou[id]) { celebrou[id] = true; LS.set('treino_celebrou', celebrou); render(); abrirBau(r); return; }
   render();
 }
+let rascEsteira = null;
 function blocoCardio(t) {
   if (!CARDIO_EM[t]) return `<div class="card mut" style="font-size:15px">Dia de perna: sem cardio hoje.</div>`;
   const linha = h => {
-    const r = regDe(h, t); const rel = cardioRelogio(h); const ok = !!(r && r.cardio) || !!rel;
-    const info = rel ? `pelo relógio: ${esc(rel.tipo)} ${rel.min} min · ${rel.kcal} kcal` : (r && r.cardio ? 'marcado' : 'falta');
-    const btn = h === eu && !rel ? `<button class="set${r && r.cardio ? ' on' : ''}" data-cardio style="min-height:42px;padding:0 12px;font-size:15px;${r && r.cardio ? `background:${HEROI[h].cor};box-shadow:inset -4px -4px 0 ${HEROI[h].sombra};` : ''}">${r && r.cardio ? 'FEITO' : 'MARCAR'}</button>` : `<span style="font-weight:800;font-size:14px" class="${ok ? 'ok' : 'mut'}">${ok ? 'FEITO' : '—'}</span>`;
-    return `<div class="row" style="justify-content:space-between;gap:8px"><div><div class="${HEROI[h].css}" style="font-weight:800;font-size:16px">${HEROI[h].nome}</div><div class="mut" style="font-size:13px">${info}</div></div>${btn}</div>`;
+    const r = regDe(h, t); const rel = cardioRelogio(h); const e = r && r.esteira;
+    const info = e ? `esteira: ${e.min} min · ${String(e.incl).replace('.', ',')}% · ${String(e.vel).replace('.', ',')} km/h · <b class="gold">${e.kcal} kcal</b>` : rel ? `pelo relógio: ${esc(rel.tipo)} ${rel.min} min · ${rel.kcal} kcal` : (r && r.cardio ? 'marcado' : 'falta');
+    const ok = !!(r && (r.cardio || e)) || !!rel;
+    return `<div class="row" style="justify-content:space-between;gap:8px"><div><div class="${HEROI[h].css}" style="font-weight:800;font-size:16px">${HEROI[h].nome}</div><div class="mut" style="font-size:13px">${info}</div></div><span style="font-weight:800;font-size:14px" class="${ok ? 'ok' : 'mut'}">${ok ? 'FEITO' : '—'}</span></div>`;
   };
+  const r = regDe(eu, t); const e = r && r.esteira;
+  const ult = Object.values(regs).filter(x => x.heroi === eu && x.esteira).sort((a, b) => (a.data < b.data ? 1 : -1))[0];
+  const base = rascEsteira && rascEsteira.t === t ? rascEsteira : { t, incl: e ? e.incl : ult ? ult.esteira.incl : '', vel: e ? e.vel : ult ? ult.esteira.vel : 5, min: e ? e.min : CARDIO_MIN, peso: perfil[eu].peso || '' };
+  rascEsteira = base;
+  const prev = kcalEsteira(Number(base.min), Number(base.incl), Number(base.vel), Number(base.peso));
+  const campo = (id, rot, val, passo) => `<label style="display:flex;flex-direction:column;gap:3px;font-size:13px;color:#E4D3B5;flex:1;min-width:0">${rot}<input class="kg" id="${id}" type="number" inputmode="decimal" step="${passo}" min="0" value="${val}" style="width:100%;min-height:46px;font-size:18px"></label>`;
+  const form = `<div style="display:flex;flex-direction:column;gap:8px;background:#120E20;border:3px solid #0D0B14;padding:10px">
+    <div class="gold" style="font-weight:800;font-size:15px">SUA ESTEIRA</div>
+    <div class="row" style="gap:8px">${campo('stIncl', 'Inclinação %', base.incl, '0.5')}${campo('stVel', 'Velocidade km/h', base.vel, '0.1')}</div>
+    <div class="row" style="gap:8px">${campo('stMin', 'Tempo (min)', base.min, '1')}${campo('stPeso', 'Seu peso (kg)', base.peso, '0.1')}</div>
+    <div class="row" style="justify-content:space-between;gap:8px"><span style="font-size:15px">Gasto: <b class="gold" id="stPrev">${prev ? prev + ' kcal' : '—'}</b></span>
+    <button class="btn-ouro" data-salvar-esteira style="width:auto;min-height:44px;padding:0 16px;font-size:15px">${e ? 'ATUALIZAR' : 'SALVAR'}</button></div>
+    ${e ? '<button class="mut" data-apagar-esteira style="background:none;border:0;font-size:13px;text-decoration:underline;min-height:36px;align-self:flex-start">Apagar esteira de hoje</button>' : ''}
+    <div class="mut" style="font-size:11px">Cálculo pela fórmula de caminhada do ACSM (velocidade, inclinação, tempo e peso). É uma estimativa.</div></div>`;
   return `<div class="missao" style="display:flex;flex-direction:column;gap:10px"><div class="row" style="justify-content:space-between"><span class="gold" style="font-weight:800;font-size:16px">CARDIO · ${CARDIO_MIN} MIN</span><span class="ok" style="font-weight:800;font-size:14px">+20 XP</span></div>
-    <div style="font-size:13px;color:#E4D3B5">Esteira, bike, escada ou caminhada. Se o relógio registrar, marca sozinho.</div>${linha(eu)}${linha(outro(eu))}</div>`;
+    ${linha(eu)}${linha(outro(eu))}${form}</div>`;
 }
+function lerFormEsteira() {
+  const v = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+  if (!rascEsteira) return null;
+  Object.assign(rascEsteira, { incl: v('stIncl'), vel: v('stVel'), min: v('stMin'), peso: v('stPeso') });
+  return rascEsteira;
+}
+function salvarEsteira() {
+  const f = lerFormEsteira(); if (!f || !eu) return;
+  const num = x => Number(String(x).replace(',', '.'));
+  const min = num(f.min), incl = num(f.incl) || 0, vel = num(f.vel), peso = num(f.peso);
+  if (!(min > 0) || !(vel > 0) || !(peso > 20)) { alertaEsteira('Preencha tempo, velocidade e peso.'); return; }
+  if (perfil[eu].peso !== peso) { perfil[eu] = { peso }; salvar('perfil_' + eu); }
+  const t = rascEsteira.t; const id = idReg(hoje(), eu, t);
+  const r = regs[id] || novoReg(eu, t);
+  r.esteira = { min, incl, vel, kcal: kcalEsteira(min, incl, vel, peso) }; r.cardio = true; r.atualizado = Date.now();
+  regs[id] = r; salvar(id); rascEsteira = null;
+  if (completo(r) && !celebrou[id]) { celebrou[id] = true; LS.set('treino_celebrou', celebrou); render(); abrirBau(r); return; }
+  render();
+}
+function apagarEsteira() {
+  const t = rascEsteira ? rascEsteira.t : (tabTreino || treinoSugerido()); const id = idReg(hoje(), eu, t); const r = regs[id];
+  if (!r) return; r.esteira = null; r.cardio = false; r.atualizado = Date.now(); salvar(id); rascEsteira = null; render();
+}
+function alertaEsteira(msg) { const el = document.getElementById('stPrev'); if (el) { el.textContent = msg; el.style.color = '#FF7A7A'; } }
 
 function botaoFinalizar(t) {
   const r = regDe(eu, t);
@@ -676,8 +729,9 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 function render() {
   const main = document.getElementById('main');
-  const kgAntes = document.getElementById('kg');
-  const foco = kgAntes && document.activeElement === kgAntes ? { v: kgAntes.value, a: kgAntes.selectionStart, b: kgAntes.selectionEnd } : null;
+  const ativo = document.activeElement;
+  const foco = ativo && ativo.tagName === 'INPUT' && ativo.id && main.contains(ativo) ? { id: ativo.id, v: ativo.value } : null;
+  if (document.getElementById('stIncl')) lerFormEsteira();
   const avisos = [];
   if (modo === 'local') avisos.push(fb ? 'Salvando só neste celular por enquanto. O progresso de um não aparece no outro.' : 'Sem internet. Suas marcações ficam salvas aqui e sobem quando a conexão voltar.');
   if (semPermissao) avisos.push('Esta conta não tem permissão para salvar no banco. Confira as regras do Firestore. Por enquanto, salvando só neste celular.');
@@ -695,7 +749,11 @@ function render() {
     const f = document.getElementById('formLogin'); if (f) f.onsubmit = entrar;
   }
   const kg = document.getElementById('kg');
-  if (kg && foco) { kg.value = foco.v; kg.focus(); try { kg.setSelectionRange(foco.a, foco.b); } catch (e) {} }
+  if (foco) { const el = document.getElementById(foco.id); if (el) { el.value = foco.v; el.focus(); } }
+  ['stIncl', 'stVel', 'stMin', 'stPeso'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('input', () => {
+    const f = lerFormEsteira(); const n = x => Number(String(x).replace(',', '.'));
+    const k = kcalEsteira(n(f.min), n(f.incl) || 0, n(f.vel), n(f.peso)); const p = document.getElementById('stPrev'); if (p) { p.textContent = k ? k + ' kcal' : '—'; p.style.color = ''; }
+  }); });
   if (kg) kg.addEventListener('input', e => mudarCarga((tabTreino || treinoSugerido()) + Math.min(exAtual, TREINOS[tabTreino || treinoSugerido()].lista.length - 1), e.target.value));
 }
 
@@ -710,6 +768,8 @@ document.addEventListener('click', e => {
   if (ds.goff) { gOff = Math.max(0, gOff + Number(ds.goff)); render(); return; }
   if ('esqueci' in ds) { esqueciSenha(); return; }
   if ('relogio' in ds) { conectarRelogio(); return; }
+  if ('salvarEsteira' in ds) { salvarEsteira(); return; }
+  if ('apagarEsteira' in ds) { apagarEsteira(); return; }
   if ('cardio' in ds) { marcarCardio(tabTreino || treinoSugerido()); return; }
   if ('relogioSync' in ds) { sincronizarSaude(true); return; }
   if ('fundo' in ds) { pedirFundo(); return; }
@@ -772,6 +832,10 @@ function conectarBanco() {
     LS.set('treino_saude', saude); if (tela !== 'desafio') render();
   }, () => {}));
   setTimeout(() => sincronizarSaude(true), 800);
+  pararOuvir.push(db.collection('perfil').onSnapshot(snap => {
+    snap.docs.forEach(d => { if (HEROI[d.id] && !pendentes.has('perfil_' + d.id)) { const v = d.data() || {}; perfil[d.id] = { peso: typeof v.peso === 'number' && v.peso > 20 && v.peso < 300 ? v.peso : undefined }; } });
+    salvarLocal(); if (tela !== 'desafio' && tela !== 'missoes') render();
+  }, () => {}));
   pararOuvir.push(db.collection('cargas').onSnapshot(snap => {
     snap.docs.forEach(d => { if (HEROI[d.id]) { const o = {}; Object.entries(d.data() || {}).forEach(([k, v]) => { if (/^[ABC]\d$/.test(k) && typeof v === 'number') o[k] = v; }); if (d.id !== eu || !cargaTimer) cargas[d.id] = o; } });
     salvarLocal(); if (tela !== 'desafio') render();
