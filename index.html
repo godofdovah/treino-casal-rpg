@@ -129,7 +129,7 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '16/11 22:55';
+const VERSAO = '30/11 17:30';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
@@ -236,6 +236,30 @@ let Health = null;
 if (NATIVO) {
   try { Health = (window.capacitorExports && window.capacitorExports.registerPlugin) ? window.capacitorExports.registerPlugin('HealthPlugin') : (window.Capacitor.Plugins && window.Capacitor.Plugins.HealthPlugin) || null; } catch (e) { Health = null; }
 }
+// atualização sozinha de hora em hora (app fechado) — só no APK novo
+let Fundo = null, fundo = { ok: null, permissao: false, ultimo: '', erro: '' };
+if (NATIVO) { try { Fundo = window.capacitorExports && window.capacitorExports.registerPlugin ? window.capacitorExports.registerPlugin('SyncFundo') : null; } catch (e) { Fundo = null; } }
+async function configurarFundo() {
+  if (!Fundo || !usuario || !eu) return;
+  try {
+    await Fundo.configurar({ refreshToken: usuario.refreshToken, apiKey: FB_CONFIG.apiKey, projeto: FB_CONFIG.projectId, heroi: eu });
+    const e = await Fundo.estado(); fundo = Object.assign({ ok: true }, e);
+  } catch (e) { fundo = { ok: false }; }
+  render();
+}
+async function pedirFundo() {
+  if (!Fundo) return;
+  try { const e = await Fundo.pedirPermissao(); fundo = Object.assign({ ok: true }, e); if (fundo.permissao) Fundo.rodarAgora().catch(() => {}); }
+  catch (e) { fundo.erro = 'Não deu para pedir a permissão neste celular.'; }
+  render();
+}
+function linhaFundo() {
+  if (!NATIVO || saudeEstado !== 'ok') return '';
+  if (fundo.ok === false) return `<div class="mut" style="font-size:12px">Para atualizar sozinho com o app fechado, instale o APK novo.</div>`;
+  if (fundo.ok && !fundo.permissao) return `<button class="btn-sec" data-fundo>ATUALIZAR SOZINHO COM O APP FECHADO</button><div class="mut" style="font-size:12px">Abre a Conexão Saúde: permita "ler dados em segundo plano".</div>`;
+  if (fundo.ok && fundo.permissao) return `<div class="ok" style="font-size:12px;font-weight:800">✔ Atualiza sozinho de hora em hora${fundo.ultimo ? ' · última ' + esc(String(fundo.ultimo).slice(11)) : ''}</div>`;
+  return '';
+}
 const PERM_SAUDE = ['READ_STEPS', 'READ_WORKOUTS', 'READ_TOTAL_CALORIES', 'READ_ACTIVE_CALORIES', 'READ_DISTANCE'];
 let saude = LS.get('treino_saude', {});
 let saudeEstado = Health ? 'verificando' : 'web'; // web | verificando | semapp | semperm | ok | erro
@@ -314,7 +338,7 @@ async function sincronizarSaude(forcar) {
       if (!velho && !novo.passos && !novo.kcalAtivas && !novo.kcalTotais && !novo.treinos.length) return;
       novo.atualizado = Date.now(); saude[id] = novo; salvar('saude_' + id);
     });
-    saudeEstado = 'ok'; saudeSync = Date.now(); const agora = new Date(); saudeHora = pad(agora.getHours()) + ':' + pad(agora.getMinutes());
+    saudeEstado = 'ok'; if (fundo.ok === null) configurarFundo(); saudeSync = Date.now(); const agora = new Date(); saudeHora = pad(agora.getHours()) + ':' + pad(agora.getMinutes());
   } catch (e) { saudeEstado = 'erro'; }
   finally {
     saudeRodando = false; LS.set('treino_saude', saude); render();
@@ -376,7 +400,7 @@ function painelRelogio() {
   if (saudeEstado === 'web') acao = `<div class="mut" style="font-size:13px">O relógio só conecta pelo app instalado (APK).</div>`;
   else if (saudeEstado === 'semperm' || saudeEstado === 'erro') acao = `<button class="btn-sec" data-relogio>CONECTAR MEU RELÓGIO</button>`;
   else if (saudeEstado === 'semapp') acao = `<div class="aviso" style="font-size:14px">Este celular precisa do Health Connect. Instale pela Play Store e toque em conectar de novo.</div><button class="btn-sec" data-relogio>CONECTAR MEU RELÓGIO</button>`;
-  else if (saudeEstado === 'ok' || saudeEstado === 'verificando') acao = `<div class="row" style="justify-content:space-between;gap:8px"><span class="mut" style="font-size:13px">${saudeRodando ? 'Lendo o relógio…' : saudeHora ? 'Lido às ' + saudeHora : ''}</span><button class="btn-sec" data-relogio-sync ${saudeRodando ? 'disabled' : ''} style="min-height:42px;padding:0 14px;font-size:14px;width:auto">${saudeRodando ? 'ATUALIZANDO…' : 'ATUALIZAR'}</button></div>`;
+  else if (saudeEstado === 'ok' || saudeEstado === 'verificando') acao = linhaFundo() + `<div class="row" style="justify-content:space-between;gap:8px"><span class="mut" style="font-size:13px">${saudeRodando ? 'Lendo o relógio…' : saudeHora ? 'Lido às ' + saudeHora : ''}</span><button class="btn-sec" data-relogio-sync ${saudeRodando ? 'disabled' : ''} style="min-height:42px;padding:0 14px;font-size:14px;width:auto">${saudeRodando ? 'ATUALIZANDO…' : 'ATUALIZAR'}</button></div>`;
   const aba = (k, l) => `<button class="tab" aria-pressed="${gPer === k}" data-gper="${k}">${l}</button>`;
   return `<h2>GASTOS DO RELÓGIO</h2>
   <div class="tabs">${aba('dia', 'Dia')}${aba('semana', 'Semana')}${aba('mes', 'Mês')}</div>
@@ -688,7 +712,8 @@ document.addEventListener('click', e => {
   if ('relogio' in ds) { conectarRelogio(); return; }
   if ('cardio' in ds) { marcarCardio(tabTreino || treinoSugerido()); return; }
   if ('relogioSync' in ds) { sincronizarSaude(true); return; }
-  if ('sair' in ds) { if (fb) fb.signOut(fb.auth); return; }
+  if ('fundo' in ds) { pedirFundo(); return; }
+  if ('sair' in ds) { if (Fundo) Fundo.parar().catch(() => {}); if (fb) fb.signOut(fb.auth); return; }
   if (ds.treinoSel) { tabTreino = ds.treinoSel; render(); return; }
   if (ds.ex) { exAtual = +ds.ex; tela = 'desafio'; render(); window.scrollTo(0, 0); return; }
   if (ds.exNav) { exAtual = Math.max(0, exAtual + Number(ds.exNav)); render(); window.scrollTo(0, 0); return; }

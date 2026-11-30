@@ -52,3 +52,44 @@ assin = '''android {
 t = t.replace('android {', assin, 1)
 g.write_text(t)
 print(t[:600])
+
+# ---- atualização em segundo plano (passos e kcal de hora em hora) ----
+nat = pathlib.Path(__file__).parent / 'native'
+pkg = app / 'src/main/java/com/godofdovah/treinorpg'
+for f in nat.glob('*.kt'):
+    shutil.copy(f, pkg / f.name)
+(pkg / 'MainActivity.java').write_text('''package com.godofdovah.treinorpg;
+
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(SyncFundoPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+}
+''')
+m = man.read_text()
+m = m.replace('</manifest>', '    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />\n</manifest>')
+man.write_text(m)
+rb = root / 'build.gradle'
+r = rb.read_text()
+r = re.sub(r"(classpath 'com\.android\.tools\.build:gradle:[^']+')", r"\1\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.20'", r, count=1)
+rb.write_text(r)
+t = g.read_text()
+t = t.replace("apply plugin: 'com.android.application'", "apply plugin: 'com.android.application'\napply plugin: 'org.jetbrains.kotlin.android'", 1)
+t = t.replace("dependencies {", '''dependencies {
+    implementation "androidx.work:work-runtime-ktx:2.10.5"
+    implementation "androidx.health.connect:connect-client:1.2.0-alpha01"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2"''', 1)
+t += '''
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+    }
+}
+'''
+g.write_text(t)
+print(r); print(t)
