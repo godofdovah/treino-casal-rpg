@@ -94,9 +94,27 @@ const HEROI = {
   C: { nome: 'Cleiton', classe: 'Guerreiro', cor: '#6EA0FF', sombra: '#2F5FD0', claro: '#B9CFFF', css: 'cC' },
   L: { nome: 'Larissa', classe: 'Paladina', cor: '#FF9A52', sombra: '#C25A1C', claro: '#FFCFA8', css: 'cL' }
 };
-const AQ_REPS = 12, REPS = 8, VALIDAS = 3, HP_CHEFAO = 150, XP_NIVEL = 500;
-const nAq = i => (i === 0 ? 2 : 0);
-const nSets = i => nAq(i) + VALIDAS;
+const AQ_REPS = 12, HP_CHEFAO = 150, XP_NIVEL = 500;
+// ---------- plano de séries ----------
+// Plano de força ("fordo") do Cleiton a partir de 04/12/2026. A Larissa segue o plano original.
+// Os exercícios continuam com o mesmo número (índice) de sempre; só muda a ordem em que aparecem.
+const PLANO_FORCA_DESDE = { C: '2026-12-04' };
+const ORDEM_FORCA = { A: [1, 2, 3, 0, 4, 5, 6], B: [2, 0, 1, 3, 4, 5], C: [0, 1, 2, 3, 4, 5] };
+const forca = (h, data) => !!(h && PLANO_FORCA_DESDE[h]) && (data || hoje()) >= PLANO_FORCA_DESDE[h];
+const ordem = (h, t, data) => (forca(h, data) ? ORDEM_FORCA[t] : TREINOS[t].lista.map((_, i) => i));
+function serie(h, t, i, data) {
+  if (!forca(h, data)) return { aq: i === 0 ? 2 : 0, validas: 3, reps: '8', carga: 'carga máxima', meta: '', passo: 0 };
+  const halter = /halter/.test(TREINOS[t].lista[i][1]);
+  if (ordem(h, t, data)[0] === i) {
+    if (t === 'C' && i === 0) return { aq: 2, validas: 3, reps: '5', carga: 'técnica limpa', meta: 'Fez as 3×5 limpas, sem puxar a lombar? Sobe 5 kg por lado no próximo.', passo: 5 };
+    return { aq: 2, validas: 4, reps: '5–6', carga: 'pesado', meta: 'Fez 6 reps em todas as séries? Sobe a carga e volta pra 5.', passo: halter ? 2 : 2.5 };
+  }
+  if (t === 'C' && i === 1) return { aq: 0, validas: 3, reps: '8–12', carga: 'controle, sem dor no joelho', meta: 'Fez 12 em todas sem dor no joelho? Sobe 2,5 kg por lado.', passo: 2.5 };
+  return { aq: 0, validas: 3, reps: '8–12', carga: 'controle', meta: 'Fez 12 reps em todas as séries? Sobe a carga e volta pra 8.', passo: halter ? 2 : 2.5 };
+}
+const nAq = (h, t, i, data) => serie(h, t, i, data).aq;
+const nSets = (h, t, i, data) => { const x = serie(h, t, i, data); return x.aq + x.validas; };
+const exIdx = t => { const o = ordem(eu, t); return o[Math.min(exAtual, o.length - 1)]; };
 const arte = (h, t, i) => { const a = ARTE[h] && ARTE[h][t] && ARTE[h][t][i]; return a ? 'img/' + a + '.png' : ''; };
 const outro = h => (h === 'C' ? 'L' : 'C');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -129,7 +147,7 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '01/12 14:45';
+const VERSAO = '04/12 12:10';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
@@ -147,7 +165,7 @@ function limparReg(id, d) {
   const n = TREINOS[d.treino].lista.length;
   for (let i = 0; i < n; i++) {
     const a = d.feitos && Array.isArray(d.feitos[i]) ? d.feitos[i] : [];
-    feitos[i] = Array.from({ length: nSets(i) }, (_, k) => a[k] === true);
+    feitos[i] = Array.from({ length: nSets(d.heroi, d.treino, i, d.data) }, (_, k) => a[k] === true);
   }
   const e = d.esteira && typeof d.esteira === 'object' ? d.esteira : null;
   const nn = (v, max) => (typeof v === 'number' && isFinite(v) && v >= 0 && v <= max ? Math.round(v * 10) / 10 : 0);
@@ -160,7 +178,7 @@ const idReg = (data, h, t) => data + '_' + h + '_' + t;
 function regDe(h, t, data) { return regs[idReg(data || hoje(), h, t)] || null; }
 function novoReg(h, t) { const r = limparReg('', { data: hoje(), heroi: h, treino: t, feitos: {} }); return r; }
 const marcas = r => (r ? Object.values(r.feitos).reduce((s, a) => s + a.filter(Boolean).length, 0) : 0);
-const totalSets = t => TREINOS[t].lista.reduce((s, _, i) => s + nSets(i), 0);
+const totalSets = (t, h) => TREINOS[t].lista.reduce((s, _, i) => s + nSets(h, t, i), 0);
 const exFeito = (r, i) => !!(r && r.feitos[i] && r.feitos[i].every(Boolean));
 const exCount = r => (r ? TREINOS[r.treino].lista.filter((_, i) => exFeito(r, i)).length : 0);
 // cardio de 20 min nos treinos A e B (dia de perna não tem)
@@ -183,7 +201,7 @@ const completo = r => !!r && exCount(r) === TREINOS[r.treino].lista.length && (!
 
 function xpDe(r) {
   let xp = 0;
-  Object.entries(r.feitos).forEach(([i, a]) => a.forEach((on, k) => { if (on) xp += k < nAq(+i) ? 5 : 10; }));
+  Object.entries(r.feitos).forEach(([i, a]) => a.forEach((on, k) => { if (on) xp += k < nAq(r.heroi, r.treino, +i, r.data) ? 5 : 10; }));
   if (CARDIO_EM[r.treino] && cardioFeito(r.heroi, r.treino, r.data)) xp += 20;
   if (completo(r)) xp += 50;
   return xp;
@@ -201,7 +219,7 @@ function treinoSugerido() {
 }
 function danoSemana() {
   const ini = ymd(inicioSemana()); const d = { C: 0, L: 0 };
-  Object.values(regs).forEach(r => { if (r.data >= ini) Object.entries(r.feitos).forEach(([i, a]) => a.forEach((on, k) => { if (on && k >= nAq(+i)) d[r.heroi]++; })); });
+  Object.values(regs).forEach(r => { if (r.data >= ini) Object.entries(r.feitos).forEach(([i, a]) => a.forEach((on, k) => { if (on && k >= nAq(r.heroi, r.treino, +i, r.data)) d[r.heroi]++; })); });
   return d;
 }
 function treinouNoDia(h, data) { return Object.values(regs).some(r => r.heroi === h && r.data === data && marcas(r) > 0); }
@@ -533,9 +551,9 @@ function marcar(t, i, k) {
 
 // ---------- telas ----------
 const avatar = (h, s) => `<div class="av" style="width:${s}px;height:${s}px;border-color:${HEROI[h].cor}"><img src="img/${h === 'C' ? 'cleiton' : 'larissa'}_busto.png" alt="" style="width:100%;height:100%"></div>`;
-const blocos = (r, i, h) => {
-  const a = r ? r.feitos[i] : Array(nSets(i)).fill(false);
-  return a.map((on, k) => { const aq = k < nAq(i); return `<span class="blk" style="width:${aq ? 10 : 18}px;${aq && !on ? 'border-style:dashed;border-color:#4A4268;' : ''}background:${on ? (aq ? HEROI[h].claro : HEROI[h].cor) : '#120E20'}"></span>`; }).join('');
+const blocos = (r, i, h, t) => {
+  const a = r ? r.feitos[i] : Array(nSets(h, t, i)).fill(false); const na = nAq(h, t, i, r ? r.data : undefined);
+  return a.map((on, k) => { const aq = k < na; return `<span class="blk" style="width:${aq ? 10 : 18}px;${aq && !on ? 'border-style:dashed;border-color:#4A4268;' : ''}background:${on ? (aq ? HEROI[h].claro : HEROI[h].cor) : '#120E20'}"></span>`; }).join('');
 };
 
 function telaTaverna() {
@@ -557,7 +575,7 @@ function telaTaverna() {
   </div>
   <div class="grid2">${herois}</div>
   <div class="missao" style="display:flex;flex-direction:column;gap:12px">
-    <div class="row" style="justify-content:space-between"><span class="gold" style="font-weight:800;font-size:15px">MISSÃO DO DIA</span><span class="ok row" style="gap:4px;font-weight:800;font-size:14px"><img src="img/estrela.png" alt="" style="width:16px;height:16px">até ${totalSets(t) * 10 + 50 + (CARDIO_EM[t] ? 20 : 0)} XP</span></div>
+    <div class="row" style="justify-content:space-between"><span class="gold" style="font-weight:800;font-size:15px">MISSÃO DO DIA</span><span class="ok row" style="gap:4px;font-weight:800;font-size:14px"><img src="img/estrela.png" alt="" style="width:16px;height:16px">até ${totalSets(t, eu) * 10 + 50 + (CARDIO_EM[t] ? 20 : 0)} XP</span></div>
     <div class="row"><div style="width:56px;height:56px;background:#F2C14E;border:4px solid #0D0B14;color:#1B1630;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800">${t}</div>
       <div><div style="font-weight:800;font-size:22px">Treino ${t}</div><div style="font-size:16px;color:#E4D3B5">${TREINOS[t].grupo} · ${TREINOS[t].lista.length} desafios${CARDIO_EM[t] ? ' + cardio' : ''}</div></div></div>
     <div style="display:flex;flex-direction:column;gap:6px">${prog}</div>
@@ -571,16 +589,16 @@ function telaTaverna() {
 
 function telaMissoes() {
   const t = tabTreino || treinoSugerido();
-  const lista = TREINOS[t].lista.map(([nome, obs], i) => {
+  const lista = ordem(eu, t).map((i, pos) => { const [nome, obs] = TREINOS[t].lista[i]; const sx = serie(eu, t, i);
     const rC = regDe('C', t), rL = regDe('L', t);
     const done = exFeito(rC, i) && exFeito(rL, i);
     const img = arte(eu, t, i);
-    return `<button class="ex${done ? ' done' : ''}" data-ex="${i}">
+    return `<button class="ex${done ? ' done' : ''}" data-ex="${pos}">
       <div class="thumb">${img ? `<img src="${img}" alt="" style="width:44px;height:44px;object-fit:contain">` : `<img src="img/ic_missoes.png" alt="" style="width:14px;height:32px;opacity:.4">`}</div>
       <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
-        <div class="row" style="justify-content:space-between;gap:6px"><span style="font-weight:800;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${nome}</span><span class="gold" style="font-weight:800;font-size:14px;white-space:nowrap">${nAq(i) ? '2 AQ + ' : ''}3×${REPS}</span></div>
+        <div class="row" style="justify-content:space-between;gap:6px"><span style="font-weight:800;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${nome}</span><span class="gold" style="font-weight:800;font-size:14px;white-space:nowrap">${sx.aq ? sx.aq + ' AQ + ' : ''}${sx.validas}×${sx.reps}</span></div>
         <span class="mut" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${obs}</span>
-        <div class="row" style="gap:4px"><span class="cC" style="font-size:12px;font-weight:800">C</span>${blocos(rC, i, 'C')}<span class="cL" style="font-size:12px;font-weight:800;margin-left:6px">L</span>${blocos(rL, i, 'L')}</div>
+        <div class="row" style="gap:4px"><span class="cC" style="font-size:12px;font-weight:800">C</span>${blocos(rC, i, 'C', t)}<span class="cL" style="font-size:12px;font-weight:800;margin-left:6px">L</span>${blocos(rL, i, 'L', t)}</div>
       </div></button>`;
   }).join('');
   return `
@@ -593,30 +611,32 @@ function telaMissoes() {
 
 function telaDesafio() {
   const t = tabTreino || treinoSugerido(); const lista = TREINOS[t].lista;
-  const i = Math.min(exAtual, lista.length - 1); const [nome, obs] = lista[i];
-  const img = arte(eu, t, i); const aq = nAq(i);
+  const pos = Math.min(exAtual, lista.length - 1); const i = exIdx(t); const [nome, obs] = lista[i];
+  const img = arte(eu, t, i); const sx = serie(eu, t, i); const aq = sx.aq;
   const key = t + i; const kg = (cargas[eu] || {})[key] || 0; const kgOutro = (cargas[outro(eu)] || {})[key] || 0;
   const linha = (h, editavel) => {
-    const r = regDe(h, t); const a = r ? r.feitos[i] : Array(nSets(i)).fill(false); const f = a.filter(Boolean).length;
-    const btns = a.map((on, k) => { const ehAq = k < aq; const label = ehAq ? 'AQ' : (k - aq + 1);
+    const r = regDe(h, t); const a = r ? r.feitos[i] : Array(nSets(h, t, i)).fill(false); const f = a.filter(Boolean).length;
+    const aqH = nAq(h, t, i);
+    const btns = a.map((on, k) => { const ehAq = k < aqH; const aq = aqH; const label = ehAq ? 'AQ' : (k - aq + 1);
       return `<button class="set${ehAq ? ' aq' : ''}${on ? ' on' : ''}" ${editavel ? `data-set="${k}"` : 'disabled'} aria-pressed="${on}" aria-label="${ehAq ? 'Aquecimento ' + (k + 1) : 'Série válida ' + (k - aq + 1)} de ${HEROI[h].nome}" style="${on ? `background:${ehAq ? HEROI[h].claro : HEROI[h].cor};${ehAq ? '' : `box-shadow:inset -4px -4px 0 ${HEROI[h].sombra};`}` : ''}${editavel ? '' : 'min-height:34px;font-size:14px;'}">${label}</button>`; }).join('');
     return `<div class="card" style="display:flex;flex-direction:column;gap:8px;${editavel ? '' : 'opacity:.85'}">
       <div class="row" style="justify-content:space-between">${`<span class="row" style="gap:8px">${avatar(h, 36)}<span class="${HEROI[h].css}" style="font-weight:800;font-size:17px">${HEROI[h].nome}${editavel ? '' : ' <span class="mut" style="font-size:13px">(só vê)</span>'}</span></span>`}
       <span style="font-weight:800;font-size:14px" class="${f === a.length ? 'ok' : 'mut'}">${f === a.length ? 'VENCIDO!' : f + '/' + a.length}</span></div>
-      ${aq ? `<div class="sets" style="margin-bottom:-2px"><span style="grid-column:span 2;font-size:13px" class="mut">AQUECIMENTO</span><span style="grid-column:span 3;font-size:13px" class="gold">VÁLIDAS</span></div>` : ''}
-      <div class="sets${aq ? '' : ' v3'}">${btns}</div></div>`;
+      ${aqH ? `<div class="sets" style="margin-bottom:-2px;grid-template-columns:repeat(${a.length},minmax(0,1fr))"><span style="grid-column:span ${aqH};font-size:13px" class="mut">AQUECIMENTO</span><span style="grid-column:span ${a.length - aqH};font-size:13px" class="gold">VÁLIDAS</span></div>` : ''}
+      <div class="sets" style="grid-template-columns:repeat(${a.length},minmax(0,1fr))">${btns}</div></div>`;
   };
   return `
   <div class="row" style="justify-content:space-between">
     <button class="btn-sec" data-go="missoes" aria-label="Voltar" style="width:48px;padding:0"><img src="img/seta_esq.png" alt="" style="width:22px;height:18px"></button>
-    <span style="background:#F2C14E;color:#1B1630;border:3px solid #0D0B14;font-weight:800;font-size:14px;padding:6px 8px">DESAFIO ${i + 1}/${lista.length} · TREINO ${t}</span>
+    <span style="background:#F2C14E;color:#1B1630;border:3px solid #0D0B14;font-weight:800;font-size:14px;padding:6px 8px">DESAFIO ${pos + 1}/${lista.length} · TREINO ${t}</span>
   </div>
   <div style="background:#120E20;border:4px solid #0D0B14;height:220px;display:flex;align-items:center;justify-content:center">${img ? `<img src="${img}" alt="${HEROI[eu].nome} fazendo ${nome}" style="max-width:96%;max-height:206px;object-fit:contain">` : `<span class="mut" style="font-size:16px">Arte em breve</span>`}</div>
   <div><h1>${nome.toUpperCase()}</h1><div class="sub">${obs}</div></div>
   <div class="grid2">
     ${aq ? `<div class="painel" style="padding:6px 8px"><div style="font-weight:800;font-size:24px" class="mut">2 <span style="font-size:15px">aquecimento</span></div><div style="font-size:15px">${AQ_REPS} reps · 50% da carga</div></div>` : ''}
-    <div class="painel" style="padding:6px 8px;${aq ? '' : 'grid-column:span 2'}"><div style="font-weight:800;font-size:24px" class="gold">3 <span style="font-size:15px">válidas</span></div><div style="font-size:15px">${REPS} reps · carga máxima</div></div>
+    <div class="painel" style="padding:6px 8px;${aq ? '' : 'grid-column:span 2'}"><div style="font-weight:800;font-size:24px" class="gold">${sx.validas} <span style="font-size:15px">válidas</span></div><div style="font-size:15px">${sx.reps} reps · ${sx.carga}</div></div>
   </div>
+  ${sx.meta ? `<div class="card row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><span style="font-size:14px;flex:1;min-width:160px"><b class="gold">PROGRESSÃO</b> · ${sx.meta}</span><button class="btn-sec" data-subir="${sx.passo}" style="width:auto;min-height:44px;padding:0 12px;font-size:14px">BATI A META +${kgFmt(sx.passo)} kg</button></div>` : ''}
   <div class="card row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
     <label class="row" style="gap:8px;font-size:16px">Sua carga <input class="kg" id="kg" inputmode="decimal" value="${kg ? kgFmt(kg) : ''}" placeholder="kg" aria-label="Sua carga em kg"> kg</label>
     ${aq ? `<span style="font-size:15px">Aquecer com <b class="gold" id="aqkg">${kg ? kgFmt(kg / 2) + ' kg' : '—'}</b></span>` : ''}
@@ -625,8 +645,8 @@ function telaDesafio() {
   ${linha(eu, true)}
   ${linha(outro(eu), false)}
   <div class="grid2">
-    <button class="btn-sec" data-ex-nav="-1" ${i === 0 ? 'disabled style="opacity:.4"' : ''}><img src="img/seta_esq.png" alt="" style="width:20px;height:17px">Anterior</button>
-    ${i < lista.length - 1 ? `<button class="btn-ouro" data-ex-nav="1">PRÓXIMO <img src="img/seta_dir.png" alt="" style="width:20px;height:17px"></button>` : (() => { const r = regDe(eu, t); return r && (r.finalizado || completo(r)) ? `<button class="btn-ouro" data-go="taverna">CONCLUIR</button>` : `<button class="btn-ouro" data-finalizar>FINALIZAR</button>`; })()}
+    <button class="btn-sec" data-ex-nav="-1" ${pos === 0 ? 'disabled style="opacity:.4"' : ''}><img src="img/seta_esq.png" alt="" style="width:20px;height:17px">Anterior</button>
+    ${pos < lista.length - 1 ? `<button class="btn-ouro" data-ex-nav="1">PRÓXIMO <img src="img/seta_dir.png" alt="" style="width:20px;height:17px"></button>` : (() => { const r = regDe(eu, t); return r && (r.finalizado || completo(r)) ? `<button class="btn-ouro" data-go="taverna">CONCLUIR</button>` : `<button class="btn-ouro" data-finalizar>FINALIZAR</button>`; })()}
   </div>`;
 }
 
@@ -754,7 +774,7 @@ function render() {
     const f = lerFormEsteira(); const n = x => Number(String(x).replace(',', '.'));
     const k = kcalEsteira(n(f.min), n(f.incl) || 0, n(f.vel), n(f.peso)); const p = document.getElementById('stPrev'); if (p) { p.textContent = k ? k + ' kcal' : '—'; p.style.color = ''; }
   }); });
-  if (kg) kg.addEventListener('input', e => mudarCarga((tabTreino || treinoSugerido()) + Math.min(exAtual, TREINOS[tabTreino || treinoSugerido()].lista.length - 1), e.target.value));
+  if (kg) kg.addEventListener('input', e => { const t = tabTreino || treinoSugerido(); mudarCarga(t + exIdx(t), e.target.value); });
 }
 
 document.addEventListener('click', e => {
@@ -777,7 +797,8 @@ document.addEventListener('click', e => {
   if (ds.treinoSel) { tabTreino = ds.treinoSel; render(); return; }
   if (ds.ex) { exAtual = +ds.ex; tela = 'desafio'; render(); window.scrollTo(0, 0); return; }
   if (ds.exNav) { exAtual = Math.max(0, exAtual + Number(ds.exNav)); render(); window.scrollTo(0, 0); return; }
-  if (ds.set) { const t = tabTreino || treinoSugerido(); marcar(t, Math.min(exAtual, TREINOS[t].lista.length - 1), +ds.set); return; }
+  if (ds.set) { const t = tabTreino || treinoSugerido(); marcar(t, exIdx(t), +ds.set); return; }
+  if (ds.subir) { const t = tabTreino || treinoSugerido(); const key = t + exIdx(t); mudarCarga(key, ((cargas[eu] || {})[key] || 0) + Number(ds.subir)); render(); return; }
   if (ds.go) { if (ds.treino) tabTreino = ds.treino; tela = ds.go; render(); window.scrollTo(0, 0); }
 });
 
