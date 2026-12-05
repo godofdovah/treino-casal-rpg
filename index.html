@@ -109,8 +109,8 @@ function serie(h, t, i, data) {
     if (t === 'C' && i === 0) return { aq: 2, validas: 3, reps: '5', carga: 'técnica limpa', meta: 'Fez as 3×5 limpas, sem puxar a lombar? Sobe 5 kg por lado no próximo.', passo: 5 };
     return { aq: 2, validas: 4, reps: '5–6', carga: 'pesado', meta: 'Fez 6 reps em todas as séries? Sobe a carga e volta pra 5.', passo: halter ? 2 : 2.5 };
   }
-  if (t === 'C' && i === 1) return { aq: 0, validas: 3, reps: '8–12', carga: 'controle, sem dor no joelho', meta: 'Fez 12 em todas sem dor no joelho? Sobe 2,5 kg por lado.', passo: 2.5 };
-  return { aq: 0, validas: 3, reps: '8–12', carga: 'controle', meta: 'Fez 12 reps em todas as séries? Sobe a carga e volta pra 8.', passo: halter ? 2 : 2.5 };
+  if (t === 'C' && i === 1) return { aq: 0, validas: 3, reps: '8', carga: 'controle, sem dor no joelho', meta: 'Fez as 3×8 com 1 ou 2 reps sobrando e sem dor no joelho? Sobe 2,5 kg por lado.', passo: 2.5 };
+  return { aq: 0, validas: 3, reps: '8', carga: 'controle', meta: 'Fez as 3×8 com 1 ou 2 reps sobrando? Sobe a carga no próximo.', passo: halter ? 2 : 2.5 };
 }
 const nAq = (h, t, i, data) => serie(h, t, i, data).aq;
 const nSets = (h, t, i, data) => { const x = serie(h, t, i, data); return x.aq + x.validas; };
@@ -147,7 +147,7 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '04/12 12:10';
+const VERSAO = '05/12 19:40';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
