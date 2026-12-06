@@ -96,9 +96,9 @@ const HEROI = {
 };
 const AQ_REPS = 12, HP_CHEFAO = 150, XP_NIVEL = 500;
 // ---------- plano de séries ----------
-// Plano de força ("fordo") do Cleiton a partir de 04/12/2026. A Larissa segue o plano original.
+// Plano de força: Cleiton desde 04/12/2026 e Larissa desde 06/12/2026 (os dois fazem o mesmo treino).
 // Os exercícios continuam com o mesmo número (índice) de sempre; só muda a ordem em que aparecem.
-const PLANO_FORCA_DESDE = { C: '2026-12-04' };
+const PLANO_FORCA_DESDE = { C: '2026-12-04', L: '2026-12-06' };
 const ORDEM_FORCA = { A: [1, 2, 3, 0, 4, 5, 6], B: [2, 0, 1, 3, 4, 5], C: [0, 1, 2, 3, 4, 5] };
 const forca = (h, data) => !!(h && PLANO_FORCA_DESDE[h]) && (data || hoje()) >= PLANO_FORCA_DESDE[h];
 const ordem = (h, t, data) => (forca(h, data) ? ORDEM_FORCA[t] : TREINOS[t].lista.map((_, i) => i));
@@ -147,7 +147,7 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '06/12 18:35';
+const VERSAO = '06/12 18:40';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
@@ -584,7 +584,7 @@ function telaTaverna() {
   ${painelRelogio()}
   <h2>TROCAR DE MISSÃO</h2>
   <div class="tabs">${['A', 'B', 'C'].map(k => `<button class="tab" aria-pressed="${k === t}" data-treino-sel="${k}">${k} · ${TREINOS[k].grupo.split(' ')[0]}</button>`).join('')}</div>
-  <button class="mut" data-sair style="background:none;border:0;font-size:14px;text-decoration:underline;min-height:44px">Sair da conta${usuario ? ' (' + esc(usuario.email) + ')' : ''}</button><div class="mut" style="text-align:center;font-size:11px">versão ${VERSAO} · ${modo === 'db' ? (pendentes.size || gravando ? 'enviando ' + (pendentes.size + (gravando ? 1 : 0)) + '…' : 'sincronizado' + (ultimaGravacao ? ' ' + ultimaGravacao : '')) : modo === 'local' ? 'sem conexão com o banco' : 'conectando'}</div>`;
+  <button class="mut" data-sair style="background:none;border:0;font-size:14px;text-decoration:underline;min-height:44px">Sair da conta${usuario ? ' (' + esc(usuario.email) + ')' : ''}</button><div class="mut" style="text-align:center;font-size:13px">versão ${VERSAO} · ${modo === 'db' ? (pendentes.size || gravando ? 'enviando ' + (pendentes.size + (gravando ? 1 : 0)) + '…' : 'sincronizado' + (ultimaGravacao ? ' ' + ultimaGravacao : '')) : modo === 'local' ? 'sem conexão com o banco' : 'conectando'}</div>`;
 }
 
 function telaMissoes() {
