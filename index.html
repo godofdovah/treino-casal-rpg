@@ -12,7 +12,7 @@ html,body{margin:0;background:#120E20;color:#F3EEDC;font-family:'Nunito',system-
 button{font-family:inherit;color:inherit;cursor:pointer}
 img{image-rendering:pixelated;display:block}
 #app{max-width:480px;margin:0 auto;min-height:100vh;background:#1B1630;display:flex;flex-direction:column}
-main{flex:1;padding:calc(16px + env(safe-area-inset-top)) 16px 104px;display:flex;flex-direction:column;gap:14px}
+main{flex:1;padding:calc(16px + env(safe-area-inset-top)) 16px calc(150px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
 h1{margin:0;font-family:'Pixelify Sans',sans-serif;font-size:24px;color:#F2C14E;letter-spacing:.5px}
 h2{margin:0;font-size:14px;font-weight:800;color:#B4ABC9;letter-spacing:.8px}
 .sub{font-size:16px;color:#B4ABC9}
@@ -147,7 +147,7 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '05/12 19:40';
+const VERSAO = '06/12 18:35';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
