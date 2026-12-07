@@ -164,7 +164,7 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '07/12 11:00';
+const VERSAO = '07/12 11:10';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
@@ -261,6 +261,7 @@ async function flush() {
   const id = pendentes.values().next().value; pendentes.delete(id); gravando = true;
   try {
     if (id.startsWith('comida_')) { const k = id.slice(7); if (comidaDias[k]) await limite(db.collection('comida').doc(k).set(comidaDias[k]), 20000); }
+    else if (id.startsWith('alimentos_')) await limite(db.collection('alimentos').doc(id.slice(10)).set({ favs: meusFavs() }), 20000);
     else if (id.startsWith('panelas_')) await limite(db.collection('panelas').doc(id.slice(8)).set({ lista: panelas }), 20000);
     else if (id.startsWith('perfil_')) await limite(db.collection('perfil').doc(id.slice(7)).set(perfil[id.slice(7)] || {}), 20000);
     else if (id.startsWith('carga_')) await limite(db.collection('cargas').doc(id.slice(6)).set(cargas[id.slice(6)] || {}), 20000);
@@ -828,6 +829,28 @@ const FAVORITOS = [
 ];
 let comidaDias = LS.get('treino_comida', {});
 let panelas = [];
+// favoritos do usuário: começam com a lista padrão; dá para tirar, favoritar outros e criar alimentos próprios
+function favPadrao() {
+  return FAVORITOS.map((f, k) => {
+    if (f.busca) return { id: 'fb' + k, rot: f.rot, busca: f.busca };
+    const x = tacoPorNum(f.taco); if (!x) return null;
+    return { id: x.id, rot: f.rot, nome: f.rot === 'Ovo' ? 'Ovo de galinha' : x.nome, kcal: x.kcal, p: x.p, c: x.c, gd: x.gd, fonte: 'TACO', g: f.g, un: f.un || '', obs: f.obs || '' };
+  }).filter(Boolean);
+}
+function limparFavs(l) {
+  if (!Array.isArray(l)) return null;
+  const n = v => (typeof v === 'number' && isFinite(v) && v >= 0 && v < 10000 ? Math.round(v * 10) / 10 : 0);
+  return l.slice(0, 60).map(x => {
+    if (!x || typeof x !== 'object' || !x.id) return null;
+    const base = { id: String(x.id).slice(0, 40), rot: String(x.rot || x.nome || '').slice(0, 40) };
+    if (x.busca) return Object.assign(base, { busca: String(x.busca).slice(0, 40) });
+    return Object.assign(base, { nome: String(x.nome || x.rot || 'Alimento').slice(0, 80), kcal: n(x.kcal), p: n(x.p), c: n(x.c), gd: n(x.gd), fonte: ['TACO', 'OFF', 'meu', 'panela'].includes(x.fonte) ? x.fonte : 'meu', g: n(x.g) || 100, un: x.un === 'ovo' ? 'ovo' : '', obs: String(x.obs || '').slice(0, 120) });
+  }).filter(x => x && x.rot);
+}
+let favs = limparFavs(LS.get('treino_favs', null)) || null;
+let favEditar = false, alimentoNovo = null;
+const meusFavs = () => favs || favPadrao();
+function salvarFavs(l) { favs = l; LS.set('treino_favs', favs); salvar('alimentos_' + eu); }
 let comidaOff = 0, comidaAba = 'fav', comidaSel = null, comidaQ = '', offRes = null, offMsg = '', panelaNova = null, leitor = null;
 function limparItem(x) {
   if (!x || typeof x !== 'object') return null;
@@ -925,8 +948,8 @@ function cartaoSelecionado() {
   const g = x.gAtual != null ? x.gAtual : x.g || 100; const it = itemDe(x, Number(g) || 0);
   const destino = x.paraPanela ? 'NA PANELA' : 'ADICIONAR';
   return `<div class="missao" id="selBox" style="display:flex;flex-direction:column;gap:8px">
-    <div class="row" style="justify-content:space-between;gap:8px"><b style="font-size:16px">${esc(x.nome)}</b><button class="mut" data-com-cancelar style="background:none;border:0;font-size:22px;min-width:44px;min-height:44px" aria-label="Cancelar">×</button></div>
-    <div style="font-size:13px;color:#E4D3B5">Em 100 g: ${Math.round(x.kcal)} kcal · P ${um(x.p)} · C ${um(x.c)} · G ${um(x.gd)}${x.fonte === 'OFF' ? ' · Open Food Facts' : x.fonte === 'panela' ? ' · sua panela' : ' · TACO'}</div>
+    <div class="row" style="justify-content:space-between;gap:8px"><b style="font-size:16px">${esc(x.nome)}</b><span class="row" style="gap:2px">${x.paraPanela ? '' : `<button class="mut" data-fav-toggle style="background:none;border:0;font-size:13px;min-height:44px;white-space:nowrap">${meusFavs().some(f => f.id === x.id) ? '★ Favorito' : '☆ Favoritar'}</button>`}<button class="mut" data-com-cancelar style="background:none;border:0;font-size:22px;min-width:44px;min-height:44px" aria-label="Cancelar">×</button></span></div>
+    <div style="font-size:13px;color:#E4D3B5">Em 100 g: ${Math.round(x.kcal)} kcal · P ${um(x.p)} · C ${um(x.c)} · G ${um(x.gd)}${x.fonte === 'OFF' ? ' · Open Food Facts' : x.fonte === 'panela' ? ' · sua panela' : x.fonte === 'meu' ? ' · criado por você' : ' · TACO'}</div>
     ${x.obs ? `<div class="mut" style="font-size:12px">${esc(x.obs)}</div>` : ''}
     <div class="row" style="gap:8px;flex-wrap:wrap"><label class="row" style="gap:6px;font-size:16px">Quantidade <input class="kg" id="selG" type="number" inputmode="decimal" min="0" value="${g}" style="width:90px"> g</label>
       ${x.un === 'ovo' ? [1, 2, 3].map(n => `<button class="btn-sec" data-com-g="${n * OVO_G}" style="width:auto;min-height:40px;padding:0 10px;font-size:13px">${n} ovo${n > 1 ? 's' : ''}</button>`).join('') : ''}
@@ -946,7 +969,13 @@ function telaComida() {
   const aba = (k, l) => `<button class="tab" aria-pressed="${comidaAba === k}" data-com-aba="${k}" style="font-size:14px;padding:0 2px">${l}</button>`;
   let corpo = '';
   if (comidaAba === 'fav') {
-    corpo = `<div class="grid2" style="gap:8px">${FAVORITOS.map((f, k) => `<button class="btn-sec" data-com-fav="${k}" style="min-height:48px;font-size:15px">${f.rot}</button>`).join('')}</div>`;
+    corpo = alimentoNovo ? formAlimento() : `<div class="grid2" style="gap:8px">${meusFavs().map((f, k) => favEditar
+        ? `<button class="btn-sec" data-fav-tirar="${k}" aria-label="Tirar ${esc(f.rot)} dos favoritos" style="min-height:48px;font-size:15px;border-color:#FF7A7A">× ${esc(f.rot)}</button>`
+        : `<button class="btn-sec" data-com-fav="${k}" style="min-height:48px;font-size:15px">${esc(f.rot)}</button>`).join('')}</div>
+      ${favEditar ? '<div class="mut" style="font-size:13px">Toque no × para tirar dos favoritos. Para colocar um, escolha o alimento em Tabela, Mercado ou Panela e toque em ☆ Favoritar.</div>' : ''}
+      <div class="grid2" style="gap:8px"><button class="btn-ouro" data-ali-novo style="min-height:46px;font-size:15px">+ CRIAR ALIMENTO</button>
+        <button class="btn-sec" data-fav-editar style="min-height:46px;font-size:15px">${favEditar ? 'PRONTO' : 'EDITAR FAVORITOS'}</button></div>
+      ${favEditar && favs ? '<button class="mut" data-fav-padrao style="background:none;border:0;font-size:13px;text-decoration:underline;min-height:40px">Voltar para os favoritos de fábrica</button>' : ''}`;
   } else if (comidaAba === 'taco') {
     corpo = `<input class="campo" id="comQ" placeholder="Buscar na tabela TACO (ex.: feijão, banana)" value="${esc(comidaQ)}" autocomplete="off">
       <div id="comRes" style="display:flex;flex-direction:column;gap:6px">${resultadosTaco()}</div>
@@ -972,6 +1001,18 @@ function telaComida() {
   <h2>ADICIONAR</h2>
   <div class="tabs" style="grid-template-columns:repeat(4,minmax(0,1fr));display:grid;gap:6px">${aba('fav', 'Favoritos')}${aba('taco', 'Tabela')}${aba('mercado', 'Mercado')}${aba('panela', 'Panela')}</div>
   <div class="card" style="display:flex;flex-direction:column;gap:8px">${corpo}</div>`;
+}
+function formAlimento() {
+  const a = alimentoNovo;
+  const campo = (id, rot, v, tipo) => `<label style="display:flex;flex-direction:column;gap:3px;font-size:13px;color:#E4D3B5;flex:1;min-width:0">${rot}<input class="kg" id="${id}" type="${tipo || 'number'}" inputmode="decimal" value="${esc(v)}" style="width:100%;min-height:46px;font-size:17px"></label>`;
+  return `<b class="gold" style="font-size:15px">CRIAR ALIMENTO</b>
+    <input class="campo" id="aliNome" placeholder="Nome (ex.: Pão de forma integral)" value="${esc(a.nome)}">
+    <div style="font-size:13px;color:#E4D3B5">Copie do rótulo. Os valores são de quantos gramas?</div>
+    <div class="row" style="gap:8px">${campo('aliBase', 'Valores por (g)', a.base)}${campo('aliPorcao', 'Porção que você come (g)', a.porcao)}</div>
+    <div class="row" style="gap:8px">${campo('aliKcal', 'kcal', a.kcal)}${campo('aliP', 'Proteína g', a.p)}</div>
+    <div class="row" style="gap:8px">${campo('aliC', 'Carboidrato g', a.c)}${campo('aliG', 'Gordura g', a.gd)}</div>
+    <div id="aliMsg" class="mut" style="font-size:13px">Ele entra nos seus favoritos. Para apagar depois, use Editar favoritos.</div>
+    <div class="grid2"><button class="btn-sec" data-ali-cancelar>CANCELAR</button><button class="btn-ouro" data-ali-salvar>SALVAR</button></div>`;
 }
 function resultadosTaco() {
   const q = nrm(comidaQ).trim(); if (q.length < 2) return '<div class="mut" style="font-size:13px">Digite pelo menos 2 letras.</div>';
@@ -1006,6 +1047,7 @@ function ligarComida() {
   const q = document.getElementById('comQ') || document.getElementById('pnQ');
   if (q) q.addEventListener('input', e => { comidaQ = e.target.value; const r = document.getElementById('comRes'); if (r) r.innerHTML = resultadosTaco(); });
   const oq = document.getElementById('offQ'); if (oq) { oq.addEventListener('input', e => { comidaQ = e.target.value; }); oq.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); cliqueComida({ comOff: '' }); } }); }
+  [['aliNome', 'nome'], ['aliBase', 'base'], ['aliPorcao', 'porcao'], ['aliKcal', 'kcal'], ['aliP', 'p'], ['aliC', 'c'], ['aliG', 'gd']].forEach(([id, k]) => { const el = document.getElementById(id); if (el && alimentoNovo) el.addEventListener('input', e => { alimentoNovo[k] = e.target.value; }); });
   const sg = document.getElementById('selG');
   if (sg) sg.addEventListener('input', e => { if (!comidaSel) return; comidaSel.gAtual = e.target.value; const it = itemDe(comidaSel, Number(e.target.value) || 0); const pv = document.getElementById('selPrev'); if (pv) pv.innerHTML = `<b class="gold">${it.kcal} kcal</b> · P ${um(it.p)} · C ${um(it.c)} · G ${um(it.gd)}`; });
   [['pnNome', 'nome'], ['pnPronto', 'pronto'], ['pnPorcoes', 'porcoes']].forEach(([id, k]) => { const el = document.getElementById(id); if (el && panelaNova) el.addEventListener('input', e => {
@@ -1018,9 +1060,26 @@ function cliqueComida(ds) {
   if (ds.comAba) { comidaAba = ds.comAba; comidaQ = ''; offRes = null; offMsg = ''; render(); return true; }
   if (ds.comDia) { comidaOff = Math.max(0, comidaOff + Number(ds.comDia)); render(); return true; }
   if (ds.comDel) { removerDoDia(ds.comDel); render(); return true; }
-  if (ds.comFav) { const f = FAVORITOS[Number(ds.comFav)];
+  if (ds.comFav) { const f = meusFavs()[Number(ds.comFav)]; if (!f) return true;
     if (f.busca) { comidaAba = 'mercado'; comidaQ = f.busca; buscarOff(f.busca); return true; }
-    const x = tacoPorNum(f.taco); if (x) escolher(Object.assign({}, x, { nome: f.rot === 'Ovo' ? 'Ovo de galinha' : x.nome, fonte: 'TACO' }), { g: f.g, un: f.un, obs: f.obs }); return true; }
+    escolher({ id: f.id, nome: f.nome, kcal: f.kcal, p: f.p, c: f.c, gd: f.gd, fonte: f.fonte }, { g: f.g, un: f.un, obs: f.obs, paraPanela: !!panelaNova }); return true; }
+  if ('favEditar' in ds) { favEditar = !favEditar; render(); return true; }
+  if (ds.favTirar) { const l = meusFavs().slice(); l.splice(Number(ds.favTirar), 1); salvarFavs(l); render(); return true; }
+  if ('favPadrao' in ds) { salvarFavs(favPadrao()); favEditar = false; render(); return true; }
+  if ('favToggle' in ds) { if (!comidaSel) return true; const l = meusFavs(); const k = l.findIndex(f => f.id === comidaSel.id);
+    if (k >= 0) salvarFavs(l.filter((_, j) => j !== k));
+    else salvarFavs([...l, { id: comidaSel.id || ('x' + Date.now()), rot: String(comidaSel.nome).split(',')[0].slice(0, 28), nome: comidaSel.nome, kcal: comidaSel.kcal, p: comidaSel.p, c: comidaSel.c, gd: comidaSel.gd, fonte: comidaSel.fonte || 'meu', g: Number(comidaSel.gAtual || comidaSel.g) || 100, un: comidaSel.un || '', obs: comidaSel.obs || '' }]);
+    render(); return true; }
+  if ('aliNovo' in ds) { alimentoNovo = { nome: '', base: 100, kcal: '', p: '', c: '', gd: '', porcao: '' }; comidaAba = 'fav'; render(); return true; }
+  if ('aliCancelar' in ds) { alimentoNovo = null; render(); return true; }
+  if ('aliSalvar' in ds) {
+    const a = alimentoNovo; const num = v => Number(String(v).replace(',', '.'));
+    const base = num(a.base) || 100, kcal = num(a.kcal);
+    const out = document.getElementById('aliMsg');
+    if (!a.nome.trim() || !(kcal >= 0) || a.kcal === '') { if (out) { out.textContent = 'Coloque pelo menos o nome e as calorias.'; out.style.color = '#FF7A7A'; } return true; }
+    const f = 100 / base;
+    const novo = { id: 'meu' + Date.now().toString(36), rot: a.nome.trim().slice(0, 28), nome: a.nome.trim(), kcal: Math.round(kcal * f), p: (num(a.p) || 0) * f, c: (num(a.c) || 0) * f, gd: (num(a.gd) || 0) * f, fonte: 'meu', g: num(a.porcao) || base, un: '', obs: '' };
+    salvarFavs([...meusFavs(), novo]); alimentoNovo = null; render(); return true; }
   if (ds.comTaco) { const x = TACO_LISTA.find(y => y.id === ds.comTaco); if (x) escolher(Object.assign({}, x, { fonte: 'TACO' }), { g: 100, paraPanela: !!panelaNova }); return true; }
   if ('comOff' in ds) { const el = document.getElementById('offQ'); const q = (el ? el.value : comidaQ).trim(); comidaQ = q; if (/^\d{8,14}$/.test(q)) buscarCodigo(q); else if (q.length >= 2) buscarOff(q); return true; }
   if ('comCam' in ds) { lerCodigo(); return true; }
@@ -1187,6 +1246,10 @@ function conectarBanco() {
     pararOuvir.push(db.collection('comida').onSnapshot(snap => {
       snap.docs.forEach(d => { const r = limparComida(d.data()); if (r && r.heroi === eu && !pendentes.has('comida_' + d.id)) comidaDias[d.id] = r; });
       LS.set('treino_comida', comidaDias); if (tela === 'comida' && !comidaSel) render();
+    }, () => {}));
+    pararOuvir.push(db.collection('alimentos').onSnapshot(snap => {
+      snap.docs.forEach(d => { if (d.id === eu && !pendentes.has('alimentos_' + eu)) { const l = limparFavs((d.data() || {}).favs); if (l) favs = l; } });
+      LS.set('treino_favs', favs); if (tela === 'comida' && !comidaSel && !alimentoNovo) render();
     }, () => {}));
     pararOuvir.push(db.collection('panelas').onSnapshot(snap => {
       snap.docs.forEach(d => { if (d.id === eu && !pendentes.has('panelas_' + eu)) panelas = limparPanelas((d.data() || {}).lista); });
