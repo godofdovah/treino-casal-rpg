@@ -164,7 +164,7 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '07/12 11:10';
+const VERSAO = '07/12 11:20';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
@@ -1002,17 +1002,48 @@ function telaComida() {
   <div class="tabs" style="grid-template-columns:repeat(4,minmax(0,1fr));display:grid;gap:6px">${aba('fav', 'Favoritos')}${aba('taco', 'Tabela')}${aba('mercado', 'Mercado')}${aba('panela', 'Panela')}</div>
   <div class="card" style="display:flex;flex-direction:column;gap:8px">${corpo}</div>`;
 }
+// criar alimento: digita o nome e o app acha os valores sozinho (TACO e Open Food Facts); os números ficam escondidos, dá para ajustar se quiser
+function sugestoesAlimento() {
+  const a = alimentoNovo; const q = nrm(a.nome).trim();
+  if (q.length < 2) return '<div class="mut" style="font-size:13px">Digite o nome. O app procura as calorias e os macros sozinho.</div>';
+  const partes = q.split(/\s+/);
+  const taco = TACO_LISTA.filter(x => partes.every(p => x.busca.includes(p))).slice(0, 8).map(x => Object.assign({}, x, { fonte: 'TACO' }));
+  const off = (a.off || []).slice(0, 8);
+  const linha = (x, k, tipo) => `<button class="ex" data-ali-sug="${tipo}${k}" style="text-align:left;${a.escolhido && a.escolhido.id === x.id ? 'border-color:#6BD66B' : ''}"><b style="font-size:14px">${esc(x.nome)}</b><div class="mut" style="font-size:12px">100 g: ${Math.round(x.kcal)} kcal · P ${um(x.p)} · C ${um(x.c)} · G ${um(x.gd)} · ${tipo === 't' ? 'TACO' : 'mercado'}</div></button>`;
+  a.sugT = taco;
+  return (taco.length ? taco.map((x, k) => linha(x, k, 't')).join('') : '<div class="mut" style="font-size:13px">Não achei na tabela TACO.</div>')
+    + (a.offMsg ? `<div class="mut" style="font-size:13px">${esc(a.offMsg)}</div>` : '')
+    + off.map((x, k) => linha(x, k, 'o')).join('')
+    + (a.off ? '' : `<button class="btn-sec" data-ali-off style="min-height:44px;font-size:14px">PROCURAR PRODUTO DE MERCADO</button>`);
+}
 function formAlimento() {
-  const a = alimentoNovo;
-  const campo = (id, rot, v, tipo) => `<label style="display:flex;flex-direction:column;gap:3px;font-size:13px;color:#E4D3B5;flex:1;min-width:0">${rot}<input class="kg" id="${id}" type="${tipo || 'number'}" inputmode="decimal" value="${esc(v)}" style="width:100%;min-height:46px;font-size:17px"></label>`;
+  const a = alimentoNovo; const e = a.escolhido;
+  const campo = (id, rot, v) => `<label style="display:flex;flex-direction:column;gap:3px;font-size:13px;color:#E4D3B5;flex:1;min-width:0">${rot}<input class="kg" id="${id}" type="number" inputmode="decimal" value="${esc(v)}" style="width:100%;min-height:46px;font-size:17px"></label>`;
   return `<b class="gold" style="font-size:15px">CRIAR ALIMENTO</b>
-    <input class="campo" id="aliNome" placeholder="Nome (ex.: Pão de forma integral)" value="${esc(a.nome)}">
-    <div style="font-size:13px;color:#E4D3B5">Copie do rótulo. Os valores são de quantos gramas?</div>
-    <div class="row" style="gap:8px">${campo('aliBase', 'Valores por (g)', a.base)}${campo('aliPorcao', 'Porção que você come (g)', a.porcao)}</div>
-    <div class="row" style="gap:8px">${campo('aliKcal', 'kcal', a.kcal)}${campo('aliP', 'Proteína g', a.p)}</div>
-    <div class="row" style="gap:8px">${campo('aliC', 'Carboidrato g', a.c)}${campo('aliG', 'Gordura g', a.gd)}</div>
-    <div id="aliMsg" class="mut" style="font-size:13px">Ele entra nos seus favoritos. Para apagar depois, use Editar favoritos.</div>
+    <input class="campo" id="aliNome" placeholder="Nome do alimento (ex.: banana, iogurte)" value="${esc(a.nome)}" autocomplete="off">
+    <div id="aliSug" style="display:flex;flex-direction:column;gap:6px">${e ? '' : sugestoesAlimento()}</div>
+    ${e ? `<div class="painel" style="padding:8px;display:flex;flex-direction:column;gap:4px">
+        <div style="font-size:14px">Valores de <b>${esc(e.nome)}</b> (${e.fonte === 'OFF' ? 'mercado' : e.fonte}):</div>
+        <div style="font-size:15px">100 g: <b class="gold">${Math.round(e.kcal)} kcal</b> · P ${um(e.p)} · C ${um(e.c)} · G ${um(e.gd)}</div>
+        <button class="mut" data-ali-trocar style="background:none;border:0;font-size:13px;text-decoration:underline;min-height:36px;align-self:flex-start">trocar</button></div>
+      <div class="row" style="gap:8px">${campo('aliPorcao', 'Quanto você costuma comer (g)', a.porcao)}</div>` : ''}
+    ${a.manual ? `<div style="font-size:13px;color:#E4D3B5">Valores do rótulo, por quantos gramas?</div>
+      <div class="row" style="gap:8px">${campo('aliBase', 'Valores por (g)', a.base)}${campo('aliPorcao', 'Porção que você come (g)', a.porcao)}</div>
+      <div class="row" style="gap:8px">${campo('aliKcal', 'kcal', a.kcal)}${campo('aliP', 'Proteína g', a.p)}</div>
+      <div class="row" style="gap:8px">${campo('aliC', 'Carboidrato g', a.c)}${campo('aliG', 'Gordura g', a.gd)}</div>`
+      : e ? '' : '<button class="mut" data-ali-manual style="background:none;border:0;font-size:13px;text-decoration:underline;min-height:36px;align-self:flex-start">Não achou? Digitar os valores do rótulo</button>'}
+    <div id="aliMsg" class="mut" style="font-size:13px">Ele entra nos seus favoritos. Na hora de comer é só dizer quantos gramas.</div>
     <div class="grid2"><button class="btn-sec" data-ali-cancelar>CANCELAR</button><button class="btn-ouro" data-ali-salvar>SALVAR</button></div>`;
+}
+async function buscarOffAlimento() {
+  const a = alimentoNovo; if (!a) return; const q = a.nome.trim(); if (q.length < 2) return;
+  a.offMsg = 'Procurando no mercado…'; render();
+  try {
+    const u = 'https://br.openfoodfacts.org/cgi/search.pl?search_simple=1&action=process&json=1&page_size=10&fields=code,product_name,product_name_pt,brands,nutriments&search_terms=' + encodeURIComponent(q);
+    const r = await limite(fetch(u), 20000); const j = await r.json();
+    if (!alimentoNovo) return; a.off = (j.products || []).map(deOff).filter(Boolean); a.offMsg = a.off.length ? '' : 'Nada no mercado com esse nome.';
+  } catch (e) { a.off = []; a.offMsg = 'Não deu para buscar agora. Confira a internet.'; }
+  render();
 }
 function resultadosTaco() {
   const q = nrm(comidaQ).trim(); if (q.length < 2) return '<div class="mut" style="font-size:13px">Digite pelo menos 2 letras.</div>';
@@ -1047,7 +1078,9 @@ function ligarComida() {
   const q = document.getElementById('comQ') || document.getElementById('pnQ');
   if (q) q.addEventListener('input', e => { comidaQ = e.target.value; const r = document.getElementById('comRes'); if (r) r.innerHTML = resultadosTaco(); });
   const oq = document.getElementById('offQ'); if (oq) { oq.addEventListener('input', e => { comidaQ = e.target.value; }); oq.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); cliqueComida({ comOff: '' }); } }); }
-  [['aliNome', 'nome'], ['aliBase', 'base'], ['aliPorcao', 'porcao'], ['aliKcal', 'kcal'], ['aliP', 'p'], ['aliC', 'c'], ['aliG', 'gd']].forEach(([id, k]) => { const el = document.getElementById(id); if (el && alimentoNovo) el.addEventListener('input', e => { alimentoNovo[k] = e.target.value; }); });
+  const an = document.getElementById('aliNome');
+  if (an && alimentoNovo) an.addEventListener('input', e => { alimentoNovo.nome = e.target.value; alimentoNovo.off = null; alimentoNovo.offMsg = ''; const sg = document.getElementById('aliSug'); if (sg && !alimentoNovo.escolhido) sg.innerHTML = sugestoesAlimento(); });
+  [['aliBase', 'base'], ['aliPorcao', 'porcao'], ['aliKcal', 'kcal'], ['aliP', 'p'], ['aliC', 'c'], ['aliG', 'gd']].forEach(([id, k]) => { const el = document.getElementById(id); if (el && alimentoNovo) el.addEventListener('input', e => { alimentoNovo[k] = e.target.value; }); });
   const sg = document.getElementById('selG');
   if (sg) sg.addEventListener('input', e => { if (!comidaSel) return; comidaSel.gAtual = e.target.value; const it = itemDe(comidaSel, Number(e.target.value) || 0); const pv = document.getElementById('selPrev'); if (pv) pv.innerHTML = `<b class="gold">${it.kcal} kcal</b> · P ${um(it.p)} · C ${um(it.c)} · G ${um(it.gd)}`; });
   [['pnNome', 'nome'], ['pnPronto', 'pronto'], ['pnPorcoes', 'porcoes']].forEach(([id, k]) => { const el = document.getElementById(id); if (el && panelaNova) el.addEventListener('input', e => {
@@ -1070,13 +1103,20 @@ function cliqueComida(ds) {
     if (k >= 0) salvarFavs(l.filter((_, j) => j !== k));
     else salvarFavs([...l, { id: comidaSel.id || ('x' + Date.now()), rot: String(comidaSel.nome).split(',')[0].slice(0, 28), nome: comidaSel.nome, kcal: comidaSel.kcal, p: comidaSel.p, c: comidaSel.c, gd: comidaSel.gd, fonte: comidaSel.fonte || 'meu', g: Number(comidaSel.gAtual || comidaSel.g) || 100, un: comidaSel.un || '', obs: comidaSel.obs || '' }]);
     render(); return true; }
-  if ('aliNovo' in ds) { alimentoNovo = { nome: '', base: 100, kcal: '', p: '', c: '', gd: '', porcao: '' }; comidaAba = 'fav'; render(); return true; }
+  if ('aliNovo' in ds) { alimentoNovo = { nome: '', base: 100, kcal: '', p: '', c: '', gd: '', porcao: '', escolhido: null, manual: false, off: null, offMsg: '' }; comidaAba = 'fav'; render(); return true; }
+  if (ds.aliSug && alimentoNovo) { const a = alimentoNovo; const k = Number(ds.aliSug.slice(1)); const x = ds.aliSug[0] === 't' ? (a.sugT || [])[k] : (a.off || [])[k];
+    if (x) { a.escolhido = x; a.manual = false; if (!a.porcao) a.porcao = 100; } render(); return true; }
+  if ('aliTrocar' in ds && alimentoNovo) { alimentoNovo.escolhido = null; render(); return true; }
+  if ('aliManual' in ds && alimentoNovo) { alimentoNovo.manual = true; render(); return true; }
+  if ('aliOff' in ds) { buscarOffAlimento(); return true; }
   if ('aliCancelar' in ds) { alimentoNovo = null; render(); return true; }
   if ('aliSalvar' in ds) {
     const a = alimentoNovo; const num = v => Number(String(v).replace(',', '.'));
-    const base = num(a.base) || 100, kcal = num(a.kcal);
     const out = document.getElementById('aliMsg');
-    if (!a.nome.trim() || !(kcal >= 0) || a.kcal === '') { if (out) { out.textContent = 'Coloque pelo menos o nome e as calorias.'; out.style.color = '#FF7A7A'; } return true; }
+    if (a.escolhido) { const e = a.escolhido; a.base = 100; a.kcal = e.kcal; a.p = e.p; a.c = e.c; a.gd = e.gd; }
+    else if (!a.manual && a.sugT && a.sugT.length === 1) { const e = a.sugT[0]; a.base = 100; a.kcal = e.kcal; a.p = e.p; a.c = e.c; a.gd = e.gd; }
+    const base = num(a.base) || 100, kcal = num(a.kcal);
+    if (!a.nome.trim() || !(kcal >= 0) || a.kcal === '') { if (out) { out.textContent = a.manual ? 'Coloque pelo menos as calorias.' : 'Toque em uma das opções da lista para o app pegar os valores.'; out.style.color = '#FF7A7A'; } return true; }
     const f = 100 / base;
     const novo = { id: 'meu' + Date.now().toString(36), rot: a.nome.trim().slice(0, 28), nome: a.nome.trim(), kcal: Math.round(kcal * f), p: (num(a.p) || 0) * f, c: (num(a.c) || 0) * f, gd: (num(a.gd) || 0) * f, fonte: 'meu', g: num(a.porcao) || base, un: '', obs: '' };
     salvarFavs([...meusFavs(), novo]); alimentoNovo = null; render(); return true; }
