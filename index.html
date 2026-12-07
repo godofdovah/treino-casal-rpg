@@ -164,7 +164,7 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '07/12 11:20';
+const VERSAO = '07/12 15:30';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
@@ -810,7 +810,7 @@ function telaLogin() {
 }
 
 
-// ---------- diário de alimentação (só do Cleiton) ----------
+// ---------- diário de alimentação (cada um vê só o seu) ----------
 // Valores por 100 g. TACO para alimentos comuns; Open Food Facts para produtos de mercado; "panela" para comida feita em casa.
 const nrm = x => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const TACO_LISTA = (window.TACO || []).map(([n, nome, kcal, p, c, gd]) => ({ id: 'taco' + n, nome, kcal, p, c, gd, busca: nrm(nome) }));
@@ -1148,7 +1148,7 @@ function cliqueComida(ds) {
 }
 
 const TABS_BASE = [['taverna', 'Taverna', 'ic_taverna'], ['missoes', 'Missões', 'ic_missoes'], ['diario', 'Diário', 'ic_diario'], ['chefao', 'Chefão', 'coracao']];
-const tabsDe = h => (h === 'C' ? [...TABS_BASE.slice(0, 3), ['comida', 'Comida', 'ic_comida'], TABS_BASE[3]] : TABS_BASE);
+const tabsDe = () => [...TABS_BASE.slice(0, 3), ['comida', 'Comida', 'ic_comida'], TABS_BASE[3]];
 // ---------- aviso de atualização ----------
 let novaVersao = null, avisoApk = '';
 const APK_URL = 'https://github.com/godofdovah/treino-casal-rpg/releases/download/apk/treino-rpg.apk';
@@ -1182,7 +1182,7 @@ function render() {
   if (modo === 'local') avisos.push(fb ? 'Salvando só neste celular por enquanto. O progresso de um não aparece no outro.' : 'Sem internet. Suas marcações ficam salvas aqui e sobem quando a conexão voltar.');
   if (semPermissao) avisos.push('Esta conta não tem permissão para salvar no banco. Confira as regras do Firestore. Por enquanto, salvando só neste celular.');
   if (modo === 'carregando') avisos.push('Conectando…');
-  const corpo = tela === 'missoes' ? telaMissoes() : tela === 'desafio' ? telaDesafio() : tela === 'diario' ? telaDiario() : tela === 'chefao' ? telaChefao() : tela === 'comida' && eu === 'C' ? telaComida() : telaTaverna();
+  const corpo = tela === 'missoes' ? telaMissoes() : tela === 'desafio' ? telaDesafio() : tela === 'diario' ? telaDiario() : tela === 'chefao' ? telaChefao() : tela === 'comida' ? telaComida() : telaTaverna();
   main.innerHTML = bannerAtualizacao() + avisos.map(a => `<div class="aviso">${a}</div>`).join('') + corpo;
   const navAtual = tela === 'desafio' ? 'missoes' : tela;
   document.getElementById('nav').innerHTML = tabsDe(eu).map(([k, l, ic]) => `<button data-go="${k}" ${k === navAtual ? 'aria-current="page"' : ''}><img src="img/${ic}.png" alt="">${l}</button>`).join('');
@@ -1282,7 +1282,7 @@ function conectarBanco() {
     if (modo !== 'db') Object.keys(regs).forEach(id => { if (!novos[id] && regs[id].heroi === eu) { novos[id] = regs[id]; salvarPend(id); } });
     regs = novos; modo = 'db'; salvarLocal(); render();
   }, err => { clearTimeout(timer); if (err && err.code === 'permission-denied') semPermissao = true; modo = 'local'; render(); if (usuario) setTimeout(() => { if (usuario && modo !== 'db') conectarBanco(); }, 15000); }));
-  if (eu === 'C') {
+  {
     pararOuvir.push(db.collection('comida').onSnapshot(snap => {
       snap.docs.forEach(d => { const r = limparComida(d.data()); if (r && r.heroi === eu && !pendentes.has('comida_' + d.id)) comidaDias[d.id] = r; });
       LS.set('treino_comida', comidaDias); if (tela === 'comida' && !comidaSel) render();
