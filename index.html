@@ -164,7 +164,7 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '07/12 15:30';
+const VERSAO = '07/12 20:40';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
@@ -643,7 +643,7 @@ function telaTaverna() {
   const herois = ['C', 'L'].map(h => { const s = stats(h); return `
     <div class="painel" style="padding:8px">
       <div class="row">${avatar(h, 52)}<div style="min-width:0"><div style="font-weight:800;font-size:17px">${HEROI[h].nome}${h === eu ? ' <span class="mut" style="font-size:13px">(você)</span>' : ''}</div><div class="mut" style="font-size:14px">${HEROI[h].classe}</div></div></div>
-      ${(() => { const r = saudeDe(h); return `<div style="display:flex;flex-direction:column;gap:2px;margin-top:6px;font-size:14px"><span><b>${r ? r.passos.toLocaleString('pt-BR') : '—'}</b> <span class="mut">passos hoje</span></span><span><b class="gold">${r && r.kcalTotais ? r.kcalTotais.toLocaleString('pt-BR') : '—'}</b> <span class="mut">kcal hoje</span></span></div>`; })()}
+      ${(() => { const r = saudeDe(h); return `<div style="display:flex;flex-direction:column;gap:2px;margin-top:6px;font-size:14px"><span><b>${r ? r.passos.toLocaleString('pt-BR') : '—'}</b> <span class="mut">passos hoje</span></span><span><b class="gold">${r && r.kcalTotais ? r.kcalTotais.toLocaleString('pt-BR') : '—'}</b> <span class="mut">kcal hoje</span></span>${h === eu ? linhaSaldo(r) : ''}</div>`; })()}
       <div class="row gold" style="justify-content:space-between;font-weight:800;font-size:14px;margin-top:8px"><span>NV ${s.nivel}</span><span>${s.xp} XP</span></div>
       <div class="bar" style="margin-top:4px"><div style="width:${s.pct}%;background:#6BD66B"></div></div>
     </div>`; }).join('');
@@ -958,6 +958,14 @@ function cartaoSelecionado() {
       <button class="btn-ouro" data-com-add style="width:auto;min-height:44px;padding:0 16px;font-size:15px">${destino}</button></div></div>`;
 }
 
+// saldo do dia: o que o relógio diz que gastou menos o que foi anotado na aba Comida (só do próprio dono)
+function linhaSaldo(r) {
+  const c = comidaDias[hoje() + '_' + eu]; const comeu = c ? Math.round(somaItens(c.itens).kcal) : 0;
+  const gastou = r && r.kcalTotais ? r.kcalTotais : 0;
+  if (!comeu || !gastou) return `<span class="mut" style="font-size:12px">${!comeu ? 'Anote a comida para ver o déficit' : 'Déficit: falta o gasto do relógio'}</span>`;
+  const saldo = gastou - comeu;
+  return `<span title="Gastou ${nf(gastou)} · comeu ${nf(comeu)}"><b style="color:${saldo >= 0 ? '#6BD66B' : '#FF7A7A'}">${nf(Math.abs(saldo))}</b> <span class="mut">${saldo >= 0 ? 'déficit' : 'acima'}</span></span><span class="mut" style="font-size:11px">comeu ${nf(comeu)} kcal</span>`;
+}
 function telaComida() {
   const data = diaComida(); const r = comidaDias[idComida(data)]; const itens = r ? r.itens : []; const t = somaItens(itens);
   const titulo = comidaOff === 0 ? 'Hoje' : comidaOff === 1 ? 'Ontem' : dataBonita(data);
