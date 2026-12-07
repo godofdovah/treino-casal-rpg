@@ -95,6 +95,22 @@ const HEROI = {
   L: { nome: 'Larissa', classe: 'Paladina', cor: '#FF9A52', sombra: '#C25A1C', claro: '#FFCFA8', css: 'cL' }
 };
 const AQ_REPS = 12, HP_CHEFAO = 150, XP_NIVEL = 500;
+// ---------- tipo de carga ----------
+// O número anotado é sempre "um lado": um halter, um lado da barra, um lado da máquina ou o total da máquina.
+const TIPOS = {
+  halter: { nome: 'por halter', curto: 'por halter' },
+  barra: { nome: 'por lado da barra', curto: 'por lado' },
+  lado: { nome: 'por lado (máquina)', curto: 'por lado' },
+  maquina: { nome: 'máquina (total)', curto: 'total' }
+};
+const BARRA_KG = 20;
+const TIPO_PADRAO = {
+  A0: 'maquina', A1: 'barra', A2: 'halter', A3: 'halter', A4: 'halter', A5: 'maquina', A6: 'maquina',
+  B0: 'maquina', B1: 'maquina', B2: 'halter', B3: 'halter', B4: 'maquina', B5: 'maquina',
+  C0: 'barra', C1: 'lado', C2: 'maquina', C3: 'maquina', C4: 'barra', C5: 'lado'
+};
+// exercícios em que dá para trocar o tipo no próprio exercício (desenvolvimento, bíceps W/Scott, elevação pélvica)
+const TIPO_TROCAVEL = { A3: ['halter', 'barra', 'maquina'], B4: ['barra', 'maquina'], C4: ['barra', 'maquina'] };
 // ---------- plano de séries ----------
 // Plano de força: Cleiton desde 04/12/2026 e Larissa desde 06/12/2026 (os dois fazem o mesmo treino).
 // Os exercícios continuam com o mesmo número (índice) de sempre; só muda a ordem em que aparecem.
@@ -147,7 +163,7 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '06/12 18:40';
+const VERSAO = '07/12 09:30';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
@@ -170,7 +186,11 @@ function limparReg(id, d) {
   const e = d.esteira && typeof d.esteira === 'object' ? d.esteira : null;
   const nn = (v, max) => (typeof v === 'number' && isFinite(v) && v >= 0 && v <= max ? Math.round(v * 10) / 10 : 0);
   const esteira = e && nn(e.min, 300) > 0 ? { min: nn(e.min, 300), incl: nn(e.incl, 40), vel: nn(e.vel, 25), kcal: Math.round(nn(e.kcal, 5000)) } : null;
-  return { data: d.data, heroi: d.heroi, treino: d.treino, feitos, cardio: d.cardio === true, esteira, finalizado: d.finalizado === true, atualizado: Number(d.atualizado) || 0 };
+  const carga = {};
+  if (d.carga && typeof d.carga === 'object') Object.entries(d.carga).forEach(([k, v]) => {
+    if (/^\d$/.test(k) && Number(k) < n && v && typeof v.kg === 'number' && v.kg > 0 && v.kg < 1000 && TIPOS[v.tipo]) carga[k] = { kg: v.kg, tipo: v.tipo };
+  });
+  return { data: d.data, heroi: d.heroi, treino: d.treino, feitos, cardio: d.cardio === true, esteira, carga, finalizado: d.finalizado === true, atualizado: Number(d.atualizado) || 0 };
 }
 for (const k of Object.keys(regs)) { const r = limparReg(k, regs[k]); if (r) regs[k] = r; else delete regs[k]; }
 
@@ -255,10 +275,34 @@ function mudarCarga(key, v) {
   const n = Math.max(0, Math.min(999, Number(String(v).replace(',', '.')) || 0));
   cargas[eu] = Object.assign({}, cargas[eu], { [key]: n });
   salvarLocal();
-  const out = document.getElementById('aqkg'); if (out) out.textContent = n ? kgFmt(n / 2) + ' kg' : '—';
+  const out = document.getElementById('aqkg'); if (out) out.textContent = textoAquecimento(n, tipoDe(eu, key));
+  const tot = document.getElementById('kgtot'); if (tot) tot.textContent = n && tipoDe(eu, key) === 'barra' ? textoCarga(n, 'barra') : '';
+  anotarCarga(key[0], Number(key.slice(1)));
   clearTimeout(cargaTimer); cargaTimer = setTimeout(() => { cargaTimer = null; salvar('carga_' + eu); }, 900);
 }
 const kgFmt = n => (Math.round(n * 2) / 2).toString().replace('.', ',');
+const tipoDe = (h, key) => { const t = ((perfil[h] || {}).tipos || {})[key]; return TIPOS[t] && (TIPO_TROCAVEL[key] || []).includes(t) ? t : TIPO_PADRAO[key] || 'maquina'; };
+function totalCarga(kg, tipo) { return tipo === 'barra' ? kg * 2 + BARRA_KG : tipo === 'halter' || tipo === 'lado' ? kg * 2 : kg; }
+function textoCarga(kg, tipo) {
+  if (!kg) return '—';
+  if (tipo === 'barra') return `${kgFmt(kg)} kg por lado · ${kgFmt(totalCarga(kg, tipo))} kg total`;
+  return `${kgFmt(kg)} kg ${TIPOS[tipo].curto}`;
+}
+// aquecimento com metade da carga, do jeito que dá pra montar na academia
+function textoAquecimento(kg, tipo) {
+  if (!kg) return '—';
+  if (tipo === 'halter') {
+    const m = kg / 2; const baixo = Math.floor(m / 2) * 2, alto = Math.ceil(m / 2) * 2;
+    if (baixo === alto) return `${kgFmt(m)} kg por halter`;
+    return `${Math.max(baixo, 1)} ou ${alto} kg por halter`;
+  }
+  if (tipo === 'barra') {
+    const meio = totalCarga(kg, tipo) / 2; const lado = (meio - BARRA_KG) / 2;
+    if (lado <= 0) return 'só a barra';
+    return `barra + ${kgFmt(lado)} kg de cada lado (${kgFmt(BARRA_KG + lado * 2)} kg total)`;
+  }
+  return `${kgFmt(kg / 2)} kg ${tipo === 'lado' ? 'por lado' : ''}`.trim();
+}
 
 // ---------- relógio (Galaxy Watch → Samsung Health → Health Connect) ----------
 const NATIVO = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -489,7 +533,7 @@ function salvarEsteira() {
   const num = x => Number(String(x).replace(',', '.'));
   const min = num(f.min), incl = num(f.incl) || 0, vel = num(f.vel), peso = num(f.peso);
   if (!(min > 0) || !(vel > 0) || !(peso > 20)) { alertaEsteira('Preencha tempo, velocidade e peso.'); return; }
-  if (perfil[eu].peso !== peso) { perfil[eu] = { peso }; salvar('perfil_' + eu); }
+  if (perfil[eu].peso !== peso) { perfil[eu] = Object.assign({}, perfil[eu], { peso }); salvar('perfil_' + eu); }
   const t = rascEsteira.t; const id = idReg(hoje(), eu, t);
   const r = regs[id] || novoReg(eu, t);
   r.esteira = { min, incl, vel, kcal: kcalEsteira(min, incl, vel, peso) }; r.cardio = true; r.atualizado = Date.now();
@@ -539,11 +583,44 @@ function reabrir() {
   if (!r) return; r.finalizado = false; r.atualizado = Date.now(); salvar(id); render();
 }
 
+// guarda no registro de hoje a carga usada no exercício (vira o histórico)
+function anotarCarga(t, i) {
+  if (!eu || !TREINOS[t]) return;
+  const kg = (cargas[eu] || {})[t + i] || 0; const id = idReg(hoje(), eu, t); const r = regs[id];
+  if (!r || !kg || !(r.feitos[i] || []).some(Boolean)) return;
+  const tipo = tipoDe(eu, t + i); const atual = r.carga && r.carga[i];
+  if (atual && atual.kg === kg && atual.tipo === tipo) return;
+  r.carga = Object.assign({}, r.carga, { [i]: { kg, tipo } }); r.atualizado = Date.now(); salvar(id);
+}
+function historicoCarga(h, t, i) {
+  const tipo = tipoDe(h, t + i);
+  return Object.values(regs).filter(r => r.heroi === h && r.treino === t && r.carga && r.carga[i] && r.carga[i].tipo === tipo)
+    .map(r => ({ data: r.data, kg: r.carga[i].kg })).sort((a, b) => (a.data < b.data ? -1 : 1));
+}
+function blocoHistorico(h, t, i) {
+  const hs = historicoCarga(h, t, i); const tipo = tipoDe(h, t + i);
+  if (!hs.length) return `<div class="card mut" style="font-size:14px">Histórico: ainda sem cargas salvas neste exercício. A carga entra no histórico quando você marca uma série.</div>`;
+  const ant = hs.filter(x => x.data < hoje()); const ult = ant[ant.length - 1];
+  const melhor = hs.reduce((a, b) => (b.kg > a.kg ? b : a));
+  const pts = hs.slice(-12); const W = 300, H = 90, P = 8;
+  const min = Math.min(...pts.map(x => x.kg)), max = Math.max(...pts.map(x => x.kg)); const faixa = max - min || 1;
+  const xy = pts.map((x, k) => [P + (pts.length === 1 ? (W - 2 * P) / 2 : k * (W - 2 * P) / (pts.length - 1)), H - P - (x.kg - min) / faixa * (H - 2 * P - 14)]);
+  const svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Evolução da carga">
+    <polyline points="${xy.map(p => p.join(',')).join(' ')}" fill="none" stroke="${HEROI[h].cor}" stroke-width="3"/>
+    ${xy.map((p, k) => `<rect x="${p[0] - 4}" y="${p[1] - 4}" width="8" height="8" fill="${pts[k].kg === melhor.kg ? '#F2C14E' : HEROI[h].cor}"/>`).join('')}
+    <text x="${P}" y="12" fill="#B4ABC9" font-size="11">${kgFmt(max)} kg</text><text x="${P}" y="${H - 1}" fill="#B4ABC9" font-size="11">${kgFmt(min)} kg</text></svg>`;
+  return `<div class="card" style="display:flex;flex-direction:column;gap:6px">
+    <div class="row" style="justify-content:space-between"><b class="gold" style="font-size:15px">HISTÓRICO</b><span class="mut" style="font-size:12px">${TIPOS[tipo].nome}</span></div>
+    <div class="row" style="justify-content:space-between;font-size:14px;gap:8px"><span>Última vez: <b>${ult ? kgFmt(ult.kg) + ' kg' : '—'}</b>${ult ? ` <span class="mut">(${dataBonita(ult.data)})</span>` : ''}</span><span>Melhor: <b class="gold">${kgFmt(melhor.kg)} kg</b></span></div>
+    ${pts.length > 1 ? svg : '<div class="mut" style="font-size:12px">O gráfico aparece a partir do segundo treino.</div>'}</div>`;
+}
+
 function marcar(t, i, k) {
   if (!eu) return;
   const id = idReg(hoje(), eu, t);
   const r = regs[id] || novoReg(eu, t);
   r.feitos[i][k] = !r.feitos[i][k]; r.atualizado = Date.now();
+  { const kg = (cargas[eu] || {})[t + i] || 0; if (kg && r.feitos[i][k]) r.carga = Object.assign({}, r.carga, { [i]: { kg, tipo: tipoDe(eu, t + i) } }); }
   regs[id] = r; salvar(id);
   if (completo(r) && !celebrou[id]) { celebrou[id] = true; LS.set('treino_celebrou', celebrou); render(); abrirBau(r); return; }
   render();
@@ -613,7 +690,7 @@ function telaDesafio() {
   const t = tabTreino || treinoSugerido(); const lista = TREINOS[t].lista;
   const pos = Math.min(exAtual, lista.length - 1); const i = exIdx(t); const [nome, obs] = lista[i];
   const img = arte(eu, t, i); const sx = serie(eu, t, i); const aq = sx.aq;
-  const key = t + i; const kg = (cargas[eu] || {})[key] || 0; const kgOutro = (cargas[outro(eu)] || {})[key] || 0;
+  const key = t + i; const kg = (cargas[eu] || {})[key] || 0; const kgOutro = (cargas[outro(eu)] || {})[key] || 0; const tipo = tipoDe(eu, key);
   const linha = (h, editavel) => {
     const r = regDe(h, t); const a = r ? r.feitos[i] : Array(nSets(h, t, i)).fill(false); const f = a.filter(Boolean).length;
     const aqH = nAq(h, t, i);
@@ -633,15 +710,21 @@ function telaDesafio() {
   <div style="background:#120E20;border:4px solid #0D0B14;height:220px;display:flex;align-items:center;justify-content:center">${img ? `<img src="${img}" alt="${HEROI[eu].nome} fazendo ${nome}" style="max-width:96%;max-height:206px;object-fit:contain">` : `<span class="mut" style="font-size:16px">Arte em breve</span>`}</div>
   <div><h1>${nome.toUpperCase()}</h1><div class="sub">${obs}</div></div>
   <div class="grid2">
-    ${aq ? `<div class="painel" style="padding:6px 8px"><div style="font-weight:800;font-size:24px" class="mut">2 <span style="font-size:15px">aquecimento</span></div><div style="font-size:15px">${AQ_REPS} reps · 50% da carga</div></div>` : ''}
+    ${aq ? `<div class="painel" style="padding:6px 8px"><div style="font-weight:800;font-size:24px" class="mut">2 <span style="font-size:15px">aquecimento</span></div><div style="font-size:15px">${AQ_REPS} reps · metade da carga</div></div>` : ''}
     <div class="painel" style="padding:6px 8px;${aq ? '' : 'grid-column:span 2'}"><div style="font-weight:800;font-size:24px" class="gold">${sx.validas} <span style="font-size:15px">válidas</span></div><div style="font-size:15px">${sx.reps} reps · ${sx.carga}</div></div>
   </div>
   ${sx.meta ? `<div class="card row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><span style="font-size:14px;flex:1;min-width:160px"><b class="gold">PROGRESSÃO</b> · ${sx.meta}</span><button class="btn-sec" data-subir="${sx.passo}" style="width:auto;min-height:44px;padding:0 12px;font-size:14px">BATI A META +${kgFmt(sx.passo)} kg</button></div>` : ''}
-  <div class="card row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-    <label class="row" style="gap:8px;font-size:16px">Sua carga <input class="kg" id="kg" inputmode="decimal" value="${kg ? kgFmt(kg) : ''}" placeholder="kg" aria-label="Sua carga em kg"> kg</label>
-    ${aq ? `<span style="font-size:15px">Aquecer com <b class="gold" id="aqkg">${kg ? kgFmt(kg / 2) + ' kg' : '—'}</b></span>` : ''}
-    ${kgOutro ? `<span class="${HEROI[outro(eu)].css}" style="font-size:14px;width:100%">${HEROI[outro(eu)].nome} usa ${kgFmt(kgOutro)} kg</span>` : ''}
+  ${t === 'C' && i === 1 ? `<div class="aviso" style="font-size:15px"><b>Série de aproximação:</b> 1×8–10 com ~50% da carga (cuidado com o joelho). Não conta no app.</div>` : ''}
+  <div class="card" style="display:flex;flex-direction:column;gap:8px">
+    <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <label class="row" style="gap:8px;font-size:16px">Sua carga <input class="kg" id="kg" inputmode="decimal" value="${kg ? kgFmt(kg) : ''}" placeholder="kg" aria-label="Sua carga em kg, ${TIPOS[tipo].nome}"> kg</label>
+      ${TIPO_TROCAVEL[key] ? `<select id="tipoCarga" aria-label="Tipo de carga" style="min-height:44px;background:#120E20;color:#F3EEDC;border:3px solid #4A4268;font-family:inherit;font-size:14px;padding:0 6px">${TIPO_TROCAVEL[key].map(k => `<option value="${k}" ${k === tipo ? 'selected' : ''}>${TIPOS[k].nome}</option>`).join('')}</select>` : `<span class="mut" style="font-size:14px">${TIPOS[tipo].nome}</span>`}
+    </div>
+    <div style="font-size:14px" id="kgtot">${kg && tipo === 'barra' ? textoCarga(kg, tipo) : ''}</div>
+    ${aq ? `<div style="font-size:15px">Aquecer com <b class="gold" id="aqkg">${textoAquecimento(kg, tipo)}</b></div>` : ''}
+    ${kgOutro ? `<span class="${HEROI[outro(eu)].css}" style="font-size:14px">${HEROI[outro(eu)].nome} usa ${textoCarga(kgOutro, tipoDe(outro(eu), key))}</span>` : ''}
   </div>
+  ${blocoHistorico(eu, t, i)}
   ${linha(eu, true)}
   ${linha(outro(eu), false)}
   <div class="grid2">
@@ -775,6 +858,12 @@ function render() {
     const k = kcalEsteira(n(f.min), n(f.incl) || 0, n(f.vel), n(f.peso)); const p = document.getElementById('stPrev'); if (p) { p.textContent = k ? k + ' kcal' : '—'; p.style.color = ''; }
   }); });
   if (kg) kg.addEventListener('input', e => { const t = tabTreino || treinoSugerido(); mudarCarga(t + exIdx(t), e.target.value); });
+  const selTipo = document.getElementById('tipoCarga');
+  if (selTipo) selTipo.addEventListener('change', e => {
+    const t = tabTreino || treinoSugerido(); const key = t + exIdx(t);
+    perfil[eu] = Object.assign({}, perfil[eu], { tipos: Object.assign({}, (perfil[eu] || {}).tipos, { [key]: e.target.value }) });
+    salvar('perfil_' + eu); anotarCarga(t, exIdx(t)); render();
+  });
 }
 
 document.addEventListener('click', e => {
@@ -854,7 +943,7 @@ function conectarBanco() {
   }, () => {}));
   setTimeout(() => sincronizarSaude(true), 800);
   pararOuvir.push(db.collection('perfil').onSnapshot(snap => {
-    snap.docs.forEach(d => { if (HEROI[d.id] && !pendentes.has('perfil_' + d.id)) { const v = d.data() || {}; perfil[d.id] = { peso: typeof v.peso === 'number' && v.peso > 20 && v.peso < 300 ? v.peso : undefined }; } });
+    snap.docs.forEach(d => { if (HEROI[d.id] && !pendentes.has('perfil_' + d.id)) { const v = d.data() || {}; const tipos = {}; if (v.tipos && typeof v.tipos === 'object') Object.entries(v.tipos).forEach(([k, t]) => { if (TIPO_TROCAVEL[k] && TIPO_TROCAVEL[k].includes(t)) tipos[k] = t; }); perfil[d.id] = Object.assign({}, perfil[d.id], { peso: typeof v.peso === 'number' && v.peso > 20 && v.peso < 300 ? v.peso : undefined, tipos }); } });
     salvarLocal(); if (tela !== 'desafio' && tela !== 'missoes') render();
   }, () => {}));
   pararOuvir.push(db.collection('cargas').onSnapshot(snap => {
