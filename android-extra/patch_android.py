@@ -72,7 +72,7 @@ public class MainActivity extends BridgeActivity {
 }
 ''')
 m = man.read_text()
-m = m.replace('</manifest>', '    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />\n</manifest>')
+m = m.replace('</manifest>', '    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>')
 man.write_text(m)
 rb = root / 'build.gradle'
 r = rb.read_text()

@@ -66,6 +66,7 @@ input.kg{width:90px;min-height:44px;background:#120E20;border:3px solid #4A4268;
 <nav id="nav" aria-label="Menu"></nav>
 <div id="modal"></div>
 <script src="capacitor.js"></script>
+<script src="taco.js"></script>
 <script>
 'use strict';
 // ---------- dados fixos do treino ----------
@@ -163,7 +164,7 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '07/12 09:30';
+const VERSAO = '07/12 11:00';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
@@ -259,7 +260,9 @@ async function flush() {
   if (gravando || !pendentes.size) return;
   const id = pendentes.values().next().value; pendentes.delete(id); gravando = true;
   try {
-    if (id.startsWith('perfil_')) await limite(db.collection('perfil').doc(id.slice(7)).set(perfil[id.slice(7)] || {}), 20000);
+    if (id.startsWith('comida_')) { const k = id.slice(7); if (comidaDias[k]) await limite(db.collection('comida').doc(k).set(comidaDias[k]), 20000); }
+    else if (id.startsWith('panelas_')) await limite(db.collection('panelas').doc(id.slice(8)).set({ lista: panelas }), 20000);
+    else if (id.startsWith('perfil_')) await limite(db.collection('perfil').doc(id.slice(7)).set(perfil[id.slice(7)] || {}), 20000);
     else if (id.startsWith('carga_')) await limite(db.collection('cargas').doc(id.slice(6)).set(cargas[id.slice(6)] || {}), 20000);
     else if (id.startsWith('saude_')) { const k = id.slice(6); if (saude[k]) await limite(db.collection('saude').doc(k).set(saude[k]), 20000); }
     else if (regs[id]) await limite(db.collection('registros').doc(id).set(regs[id]), 20000);
@@ -805,7 +808,248 @@ function telaLogin() {
   </div></div>`;
 }
 
-const TABS = [['taverna', 'Taverna', 'ic_taverna'], ['missoes', 'Missões', 'ic_missoes'], ['diario', 'Diário', 'ic_diario'], ['chefao', 'Chefão', 'coracao']];
+
+// ---------- diário de alimentação (só do Cleiton) ----------
+// Valores por 100 g. TACO para alimentos comuns; Open Food Facts para produtos de mercado; "panela" para comida feita em casa.
+const nrm = x => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const TACO_LISTA = (window.TACO || []).map(([n, nome, kcal, p, c, gd]) => ({ id: 'taco' + n, nome, kcal, p, c, gd, busca: nrm(nome) }));
+const tacoPorNum = n => TACO_LISTA.find(x => x.id === 'taco' + n);
+const OVO_G = 45; // unidade média de ovo, IBGE POF 2008-2009
+const FAVORITOS = [
+  { rot: 'Aveia', taco: 7, g: 70 },
+  { rot: 'Ovo', taco: 489, g: OVO_G, un: 'ovo' },
+  { rot: 'Frango desfiado', taco: 408, g: 100 },
+  { rot: 'Arroz cozido', taco: 3, g: 100, obs: 'Arroz com legumes: cadastre como Panela para contar os legumes.' },
+  { rot: 'Batata doce', taco: 88, g: 100 },
+  { rot: 'Batata inglesa', taco: 91, g: 100 },
+  { rot: 'Pão francês', taco: 53, g: 50 },
+  { rot: 'Rap 10', busca: 'rap 10' },
+  { rot: 'Gelatina zero', busca: 'gelatina zero' }
+];
+let comidaDias = LS.get('treino_comida', {});
+let panelas = [];
+let comidaOff = 0, comidaAba = 'fav', comidaSel = null, comidaQ = '', offRes = null, offMsg = '', panelaNova = null, leitor = null;
+function limparItem(x) {
+  if (!x || typeof x !== 'object') return null;
+  const n = v => (typeof v === 'number' && isFinite(v) && v >= 0 && v < 100000 ? Math.round(v * 10) / 10 : 0);
+  const g = n(x.g); if (!g) return null;
+  return { id: String(x.id || Date.now()).slice(0, 40), nome: String(x.nome || 'Alimento').slice(0, 80), g, kcal: n(x.kcal), p: n(x.p), c: n(x.c), gd: n(x.gd), fonte: String(x.fonte || '').slice(0, 20) };
+}
+function limparComida(d) {
+  if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d.data || '') || !HEROI[d.heroi]) return null;
+  return { data: d.data, heroi: d.heroi, itens: (Array.isArray(d.itens) ? d.itens : []).slice(0, 200).map(limparItem).filter(Boolean), atualizado: Number(d.atualizado) || 0 };
+}
+function limparPanelas(l) {
+  return (Array.isArray(l) ? l : []).slice(0, 50).map(x => {
+    if (!x || typeof x !== 'object') return null;
+    const ing = (Array.isArray(x.ing) ? x.ing : []).map(limparItem).filter(Boolean);
+    const pronto = Number(x.pronto) || 0, porcoes = Math.max(1, Math.round(Number(x.porcoes) || 1));
+    if (!ing.length || !(pronto > 0)) return null;
+    return { id: String(x.id || Date.now()).slice(0, 40), nome: String(x.nome || 'Panela').slice(0, 60), ing, pronto, porcoes, criado: String(x.criado || '').slice(0, 10) };
+  }).filter(Boolean);
+}
+for (const k of Object.keys(comidaDias)) { const r = limparComida(comidaDias[k]); if (r) comidaDias[k] = r; else delete comidaDias[k]; }
+panelas = limparPanelas(LS.get('treino_panelas', []));
+
+const diaComida = () => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - comidaOff); return ymd(d); };
+const idComida = data => data + '_' + eu;
+const somaItens = l => l.reduce((t, x) => ({ kcal: t.kcal + x.kcal, p: t.p + x.p, c: t.c + x.c, gd: t.gd + x.gd, g: t.g + x.g }), { kcal: 0, p: 0, c: 0, gd: 0, g: 0 });
+const um = n => (Math.round(n * 10) / 10).toString().replace('.', ',');
+function itemDe(sel, g) {
+  const f = g / 100;
+  return { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome: sel.nome, g, kcal: Math.round(sel.kcal * f), p: sel.p * f, c: sel.c * f, gd: sel.gd * f, fonte: sel.fonte };
+}
+function panelaPor100(pn) {
+  const t = somaItens(pn.ing); const f = 100 / pn.pronto;
+  return { kcal: t.kcal * f, p: t.p * f, c: t.c * f, gd: t.gd * f };
+}
+function adicionarNoDia(item) {
+  const data = diaComida(); const id = idComida(data);
+  const r = comidaDias[id] || { data, heroi: eu, itens: [], atualizado: 0 };
+  r.itens = [...r.itens, limparItem(item)].filter(Boolean); r.atualizado = Date.now();
+  comidaDias[id] = r; LS.set('treino_comida', comidaDias); salvar('comida_' + id);
+}
+function removerDoDia(itemId) {
+  const id = idComida(diaComida()); const r = comidaDias[id]; if (!r) return;
+  r.itens = r.itens.filter(x => x.id !== itemId); r.atualizado = Date.now();
+  LS.set('treino_comida', comidaDias); salvar('comida_' + id);
+}
+function salvarPanelas() { LS.set('treino_panelas', panelas); salvar('panelas_' + eu); }
+
+// ---- Open Food Facts ----
+function deOff(prod) {
+  const n = prod && prod.nutriments; if (!n) return null;
+  let kcal = Number(n['energy-kcal_100g']); if (!(kcal >= 0)) kcal = Number(n.energy_100g) / 4.184;
+  if (!(kcal >= 0)) return null;
+  const nome = [prod.product_name || prod.product_name_pt || 'Produto', prod.brands ? '(' + String(prod.brands).split(',')[0].trim() + ')' : ''].join(' ').trim();
+  return { id: 'off' + (prod.code || ''), nome, kcal: Math.round(kcal), p: Number(n.proteins_100g) || 0, c: Number(n.carbohydrates_100g) || 0, gd: Number(n.fat_100g) || 0, fonte: 'OFF' };
+}
+async function buscarOff(q) {
+  offRes = null; offMsg = 'Buscando…'; render();
+  try {
+    const u = 'https://br.openfoodfacts.org/cgi/search.pl?search_simple=1&action=process&json=1&page_size=20&fields=code,product_name,product_name_pt,brands,nutriments&search_terms=' + encodeURIComponent(q);
+    const r = await limite(fetch(u), 20000); const j = await r.json();
+    offRes = (j.products || []).map(deOff).filter(Boolean); offMsg = offRes.length ? '' : 'Nada encontrado. Tente outro nome ou leia o código de barras.';
+  } catch (e) { offMsg = 'Não deu para buscar agora. Confira a internet.'; }
+  render();
+}
+async function buscarCodigo(code) {
+  code = String(code || '').replace(/\D/g, ''); if (code.length < 8) { offMsg = 'Código inválido.'; render(); return; }
+  offRes = null; offMsg = 'Procurando o código ' + code + '…'; render();
+  try {
+    const r = await limite(fetch('https://world.openfoodfacts.org/api/v2/product/' + code + '.json?fields=code,product_name,product_name_pt,brands,nutriments'), 20000); const j = await r.json();
+    const x = j && j.status === 1 ? deOff(j.product) : null;
+    if (x) { offMsg = ''; escolher(x); } else { offMsg = 'Esse código não está no Open Food Facts. Busque pelo nome ou use a tabela.'; render(); }
+  } catch (e) { offMsg = 'Não deu para buscar agora. Confira a internet.'; render(); }
+}
+async function lerCodigo() {
+  if (!('BarcodeDetector' in window) || !navigator.mediaDevices) { offMsg = 'Este celular não lê código pela câmera aqui. Digite os números do código.'; render(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const det = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+    const m = document.getElementById('modal');
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Ler código de barras"><div><h1>APONTE PARA O CÓDIGO</h1><video id="camVid" playsinline muted style="width:100%;max-height:50vh;background:#000;border:4px solid #0D0B14"></video><button class="btn-sec" id="camFechar" style="max-width:280px">CANCELAR</button></div></div>`;
+    const v = document.getElementById('camVid'); v.srcObject = stream; await v.play();
+    const parar = () => { leitor = null; stream.getTracks().forEach(t => t.stop()); m.innerHTML = ''; };
+    document.getElementById('camFechar').onclick = parar;
+    leitor = setInterval(async () => {
+      try { const c = await det.detect(v); if (c && c.length) { clearInterval(leitor); parar(); buscarCodigo(c[0].rawValue); } } catch (e) {}
+    }, 350);
+  } catch (e) { offMsg = 'Sem acesso à câmera. Permita a câmera ou digite o código.'; render(); }
+}
+
+function escolher(x, extra) { comidaSel = Object.assign({}, x, extra || {}); render(); setTimeout(() => { const el = document.getElementById('selG'); if (el) { el.focus(); el.select(); } const b = document.getElementById('selBox'); if (b) b.scrollIntoView({ block: 'center' }); }, 50); }
+
+function cartaoSelecionado() {
+  const x = comidaSel; if (!x) return '';
+  const g = x.gAtual != null ? x.gAtual : x.g || 100; const it = itemDe(x, Number(g) || 0);
+  const destino = x.paraPanela ? 'NA PANELA' : 'ADICIONAR';
+  return `<div class="missao" id="selBox" style="display:flex;flex-direction:column;gap:8px">
+    <div class="row" style="justify-content:space-between;gap:8px"><b style="font-size:16px">${esc(x.nome)}</b><button class="mut" data-com-cancelar style="background:none;border:0;font-size:22px;min-width:44px;min-height:44px" aria-label="Cancelar">×</button></div>
+    <div style="font-size:13px;color:#E4D3B5">Em 100 g: ${Math.round(x.kcal)} kcal · P ${um(x.p)} · C ${um(x.c)} · G ${um(x.gd)}${x.fonte === 'OFF' ? ' · Open Food Facts' : x.fonte === 'panela' ? ' · sua panela' : ' · TACO'}</div>
+    ${x.obs ? `<div class="mut" style="font-size:12px">${esc(x.obs)}</div>` : ''}
+    <div class="row" style="gap:8px;flex-wrap:wrap"><label class="row" style="gap:6px;font-size:16px">Quantidade <input class="kg" id="selG" type="number" inputmode="decimal" min="0" value="${g}" style="width:90px"> g</label>
+      ${x.un === 'ovo' ? [1, 2, 3].map(n => `<button class="btn-sec" data-com-g="${n * OVO_G}" style="width:auto;min-height:40px;padding:0 10px;font-size:13px">${n} ovo${n > 1 ? 's' : ''}</button>`).join('') : ''}
+      ${x.porcaoG ? `<button class="btn-sec" data-com-g="${Math.round(x.porcaoG)}" style="width:auto;min-height:40px;padding:0 10px;font-size:13px">1 porção (${Math.round(x.porcaoG)} g)</button>` : ''}</div>
+    <div class="row" style="justify-content:space-between;gap:8px"><span id="selPrev" style="font-size:15px"><b class="gold">${it.kcal} kcal</b> · P ${um(it.p)} · C ${um(it.c)} · G ${um(it.gd)}</span>
+      <button class="btn-ouro" data-com-add style="width:auto;min-height:44px;padding:0 16px;font-size:15px">${destino}</button></div></div>`;
+}
+
+function telaComida() {
+  const data = diaComida(); const r = comidaDias[idComida(data)]; const itens = r ? r.itens : []; const t = somaItens(itens);
+  const titulo = comidaOff === 0 ? 'Hoje' : comidaOff === 1 ? 'Ontem' : dataBonita(data);
+  const caixa = (v, rot, cor) => `<div class="painel" style="padding:4px 6px;text-align:center"><b style="font-size:18px${cor ? ';color:' + cor : ''}">${v}</b><div class="mut" style="font-size:11px">${rot}</div></div>`;
+  const lista = itens.length ? itens.map(x => `<div class="row" style="justify-content:space-between;gap:8px;border-top:2px solid #0D0B14;padding-top:6px">
+      <div style="min-width:0"><div style="font-size:15px;font-weight:800;overflow:hidden;text-overflow:ellipsis">${esc(x.nome)}</div><div class="mut" style="font-size:12px">${um(x.g)} g · P ${um(x.p)} · C ${um(x.c)} · G ${um(x.gd)}</div></div>
+      <div class="row" style="gap:4px"><b class="gold" style="font-size:15px;white-space:nowrap">${x.kcal} kcal</b><button class="mut" data-com-del="${esc(x.id)}" aria-label="Apagar ${esc(x.nome)}" style="background:none;border:0;font-size:22px;min-width:40px;min-height:40px">×</button></div></div>`).join('')
+    : '<div class="mut" style="font-size:14px">Nada anotado neste dia.</div>';
+  const aba = (k, l) => `<button class="tab" aria-pressed="${comidaAba === k}" data-com-aba="${k}" style="font-size:14px;padding:0 2px">${l}</button>`;
+  let corpo = '';
+  if (comidaAba === 'fav') {
+    corpo = `<div class="grid2" style="gap:8px">${FAVORITOS.map((f, k) => `<button class="btn-sec" data-com-fav="${k}" style="min-height:48px;font-size:15px">${f.rot}</button>`).join('')}</div>`;
+  } else if (comidaAba === 'taco') {
+    corpo = `<input class="campo" id="comQ" placeholder="Buscar na tabela TACO (ex.: feijão, banana)" value="${esc(comidaQ)}" autocomplete="off">
+      <div id="comRes" style="display:flex;flex-direction:column;gap:6px">${resultadosTaco()}</div>
+      <div class="mut" style="font-size:11px">Tabela TACO 4ª ed. (NEPA/UNICAMP, 2011), por 100 g.</div>`;
+  } else if (comidaAba === 'mercado') {
+    corpo = `<div class="row" style="gap:8px"><input class="campo" id="offQ" placeholder="Nome do produto ou código" value="${esc(comidaQ)}" autocomplete="off" style="flex:1"><button class="btn-ouro" data-com-off style="width:auto;min-height:50px;padding:0 14px;font-size:15px">BUSCAR</button></div>
+      <button class="btn-sec" data-com-cam>LER CÓDIGO DE BARRAS</button>
+      ${offMsg ? `<div class="mut" style="font-size:14px">${esc(offMsg)}</div>` : ''}
+      ${(offRes || []).map((x, k) => `<button class="ex" data-com-offsel="${k}" style="text-align:left"><b style="font-size:15px">${esc(x.nome)}</b><div class="mut" style="font-size:12px">100 g: ${x.kcal} kcal · P ${um(x.p)} · C ${um(x.c)} · G ${um(x.gd)}</div></button>`).join('')}
+      <div class="mut" style="font-size:11px">Dados do Open Food Facts, preenchidos por pessoas. Confira com o rótulo.</div>`;
+  } else {
+    corpo = telaPanelas();
+  }
+  return `<div class="row" style="justify-content:space-between"><h1>COMIDA</h1><span class="mut" style="font-size:13px">só aparece pra você</span></div>
+  <div class="card" style="display:flex;flex-direction:column;gap:10px">
+    <div class="row" style="justify-content:space-between"><button class="btn-sec" data-com-dia="1" aria-label="Dia anterior" style="width:44px;min-height:40px;padding:0"><img src="img/seta_esq.png" alt="" style="width:18px;height:15px"></button>
+      <b style="font-size:16px">${titulo}</b>
+      <button class="btn-sec" data-com-dia="-1" aria-label="Próximo dia" ${comidaOff > 0 ? '' : 'disabled style="opacity:.3;width:44px;min-height:40px;padding:0"'} style="width:44px;min-height:40px;padding:0"><img src="img/seta_dir.png" alt="" style="width:18px;height:15px"></button></div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${caixa(Math.round(t.kcal), 'kcal', '#F2C14E')}${caixa(um(t.p), 'proteína g')}${caixa(um(t.c), 'carbo g')}${caixa(um(t.gd), 'gordura g')}</div>
+    ${lista}
+  </div>
+  ${cartaoSelecionado()}
+  <h2>ADICIONAR</h2>
+  <div class="tabs" style="grid-template-columns:repeat(4,minmax(0,1fr));display:grid;gap:6px">${aba('fav', 'Favoritos')}${aba('taco', 'Tabela')}${aba('mercado', 'Mercado')}${aba('panela', 'Panela')}</div>
+  <div class="card" style="display:flex;flex-direction:column;gap:8px">${corpo}</div>`;
+}
+function resultadosTaco() {
+  const q = nrm(comidaQ).trim(); if (q.length < 2) return '<div class="mut" style="font-size:13px">Digite pelo menos 2 letras.</div>';
+  const partes = q.split(/\s+/);
+  const r = TACO_LISTA.filter(x => partes.every(p => x.busca.includes(p))).slice(0, 25);
+  return r.length ? r.map(x => `<button class="ex" data-com-taco="${x.id}" style="text-align:left"><b style="font-size:14px">${esc(x.nome)}</b><div class="mut" style="font-size:12px">100 g: ${x.kcal} kcal · P ${um(x.p)} · C ${um(x.c)} · G ${um(x.gd)}</div></button>`).join('') : '<div class="mut" style="font-size:13px">Nada na tabela com esse nome. Tente a aba Mercado.</div>';
+}
+function telaPanelas() {
+  if (panelaNova) {
+    const pn = panelaNova; const t = somaItens(pn.ing);
+    const pronto = Number(pn.pronto) || 0, porcoes = Math.max(1, Math.round(Number(pn.porcoes) || 1));
+    const porc = pronto ? pronto / porcoes : 0;
+    return `<b class="gold" style="font-size:15px">NOVA PANELA</b>
+      <input class="campo" id="pnNome" placeholder="Nome (ex.: Frango desfiado da semana)" value="${esc(pn.nome)}">
+      <div style="font-size:14px;font-weight:800">O que entrou cru</div>
+      ${pn.ing.length ? pn.ing.map((x, k) => `<div class="row" style="justify-content:space-between;font-size:14px;gap:6px"><span>${esc(x.nome)} · ${um(x.g)} g</span><span class="row" style="gap:4px"><b class="gold">${x.kcal} kcal</b><button class="mut" data-pn-del="${k}" aria-label="Tirar" style="background:none;border:0;font-size:20px;min-width:40px;min-height:40px">×</button></span></div>`).join('') : '<div class="mut" style="font-size:13px">Nenhum ingrediente ainda.</div>'}
+      <input class="campo" id="pnQ" placeholder="Buscar ingrediente cru na TACO (ex.: frango cru)" value="${esc(comidaQ)}" autocomplete="off">
+      <div id="comRes" style="display:flex;flex-direction:column;gap:6px">${comidaQ ? resultadosTaco() : ''}</div>
+      <div class="row" style="gap:8px"><label style="flex:1;font-size:13px;color:#E4D3B5;display:flex;flex-direction:column;gap:3px">Peso pronto (g)<input class="kg" id="pnPronto" type="number" inputmode="decimal" value="${pn.pronto || ''}" style="width:100%"></label>
+        <label style="flex:1;font-size:13px;color:#E4D3B5;display:flex;flex-direction:column;gap:3px">Porções<input class="kg" id="pnPorcoes" type="number" inputmode="numeric" value="${pn.porcoes || ''}" style="width:100%"></label></div>
+      <div style="font-size:15px" id="pnRes">${pronto && t.g ? `Cada porção: <b class="gold">${Math.round(porc)} g</b> · ${Math.round(t.kcal / porcoes)} kcal · P ${um(t.p / porcoes)} · C ${um(t.c / porcoes)} · G ${um(t.gd / porcoes)}` : 'Pese a panela pronta (sem a panela) e diga em quantas porções vai dividir.'}</div>
+      <div class="grid2"><button class="btn-sec" data-pn-cancelar>CANCELAR</button><button class="btn-ouro" data-pn-salvar>SALVAR PANELA</button></div>`;
+  }
+  const lista = panelas.length ? panelas.slice().reverse().map(pn => { const t = somaItens(pn.ing); const porc = pn.pronto / pn.porcoes;
+    return `<div class="painel" style="padding:8px;display:flex;flex-direction:column;gap:6px"><div class="row" style="justify-content:space-between;gap:6px"><b style="font-size:15px">${esc(pn.nome)}</b><button class="mut" data-pn-apagar="${esc(pn.id)}" style="background:none;border:0;font-size:13px;text-decoration:underline;min-height:40px">apagar</button></div>
+      <div class="mut" style="font-size:12px">${pn.criado ? dataBonita(pn.criado) + ' · ' : ''}${pn.porcoes} porções de ${Math.round(porc)} g · ${Math.round(t.kcal / pn.porcoes)} kcal cada</div>
+      <button class="btn-sec" data-pn-usar="${esc(pn.id)}" style="min-height:44px;font-size:14px">COMER DESTA PANELA</button></div>`; }).join('')
+    : '<div class="mut" style="font-size:14px">Nenhuma panela ainda. Cadastre o que entrou cru, pese pronta e divida em porções.</div>';
+  return `<button class="btn-ouro" data-pn-nova>NOVA PANELA</button>${lista}`;
+}
+function ligarComida() {
+  const q = document.getElementById('comQ') || document.getElementById('pnQ');
+  if (q) q.addEventListener('input', e => { comidaQ = e.target.value; const r = document.getElementById('comRes'); if (r) r.innerHTML = resultadosTaco(); });
+  const oq = document.getElementById('offQ'); if (oq) { oq.addEventListener('input', e => { comidaQ = e.target.value; }); oq.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); cliqueComida({ comOff: '' }); } }); }
+  const sg = document.getElementById('selG');
+  if (sg) sg.addEventListener('input', e => { if (!comidaSel) return; comidaSel.gAtual = e.target.value; const it = itemDe(comidaSel, Number(e.target.value) || 0); const pv = document.getElementById('selPrev'); if (pv) pv.innerHTML = `<b class="gold">${it.kcal} kcal</b> · P ${um(it.p)} · C ${um(it.c)} · G ${um(it.gd)}`; });
+  [['pnNome', 'nome'], ['pnPronto', 'pronto'], ['pnPorcoes', 'porcoes']].forEach(([id, k]) => { const el = document.getElementById(id); if (el && panelaNova) el.addEventListener('input', e => {
+    panelaNova[k] = e.target.value; if (k === 'nome') return;
+    const t = somaItens(panelaNova.ing); const pronto = Number(panelaNova.pronto) || 0, porcoes = Math.max(1, Math.round(Number(panelaNova.porcoes) || 1));
+    const out = document.getElementById('pnRes'); if (out) out.innerHTML = pronto && t.g ? `Cada porção: <b class="gold">${Math.round(pronto / porcoes)} g</b> · ${Math.round(t.kcal / porcoes)} kcal · P ${um(t.p / porcoes)} · C ${um(t.c / porcoes)} · G ${um(t.gd / porcoes)}` : 'Pese a panela pronta (sem a panela) e diga em quantas porções vai dividir.';
+  }); });
+}
+function cliqueComida(ds) {
+  if (ds.comAba) { comidaAba = ds.comAba; comidaQ = ''; offRes = null; offMsg = ''; render(); return true; }
+  if (ds.comDia) { comidaOff = Math.max(0, comidaOff + Number(ds.comDia)); render(); return true; }
+  if (ds.comDel) { removerDoDia(ds.comDel); render(); return true; }
+  if (ds.comFav) { const f = FAVORITOS[Number(ds.comFav)];
+    if (f.busca) { comidaAba = 'mercado'; comidaQ = f.busca; buscarOff(f.busca); return true; }
+    const x = tacoPorNum(f.taco); if (x) escolher(Object.assign({}, x, { nome: f.rot === 'Ovo' ? 'Ovo de galinha' : x.nome, fonte: 'TACO' }), { g: f.g, un: f.un, obs: f.obs }); return true; }
+  if (ds.comTaco) { const x = TACO_LISTA.find(y => y.id === ds.comTaco); if (x) escolher(Object.assign({}, x, { fonte: 'TACO' }), { g: 100, paraPanela: !!panelaNova }); return true; }
+  if ('comOff' in ds) { const el = document.getElementById('offQ'); const q = (el ? el.value : comidaQ).trim(); comidaQ = q; if (/^\d{8,14}$/.test(q)) buscarCodigo(q); else if (q.length >= 2) buscarOff(q); return true; }
+  if ('comCam' in ds) { lerCodigo(); return true; }
+  if (ds.comOffsel) { const x = (offRes || [])[Number(ds.comOffsel)]; if (x) escolher(x, { g: 100 }); return true; }
+  if ('comCancelar' in ds) { comidaSel = null; render(); return true; }
+  if (ds.comG) { if (comidaSel) { comidaSel.gAtual = ds.comG; render(); } return true; }
+  if ('comAdd' in ds) {
+    const el = document.getElementById('selG'); const g = Number(el ? el.value : comidaSel.g) || 0;
+    if (!comidaSel || !(g > 0)) return true;
+    const it = itemDe(comidaSel, g);
+    if (comidaSel.paraPanela && panelaNova) { panelaNova.ing.push(it); comidaQ = ''; } else adicionarNoDia(it);
+    comidaSel = null; render(); return true; }
+  if ('pnNova' in ds) { panelaNova = { nome: '', ing: [], pronto: '', porcoes: '' }; comidaQ = ''; render(); return true; }
+  if ('pnCancelar' in ds) { panelaNova = null; comidaSel = null; comidaQ = ''; render(); return true; }
+  if (ds.pnDel) { if (panelaNova) panelaNova.ing.splice(Number(ds.pnDel), 1); render(); return true; }
+  if ('pnSalvar' in ds) {
+    const pn = panelaNova; const pronto = Number(pn.pronto) || 0, porcoes = Math.round(Number(pn.porcoes) || 0);
+    const out = document.getElementById('pnRes');
+    if (!pn.ing.length || !(pronto > 0) || !(porcoes > 0)) { if (out) { out.textContent = 'Falta ingrediente, peso pronto ou número de porções.'; out.style.color = '#FF7A7A'; } return true; }
+    panelas = [...panelas, { id: Date.now().toString(36), nome: (pn.nome || 'Panela').trim(), ing: pn.ing, pronto, porcoes, criado: hoje() }];
+    salvarPanelas(); panelaNova = null; render(); return true; }
+  if (ds.pnApagar) { panelas = panelas.filter(x => x.id !== ds.pnApagar); salvarPanelas(); render(); return true; }
+  if (ds.pnUsar) { const pn = panelas.find(x => x.id === ds.pnUsar); if (pn) { const v = panelaPor100(pn); const porc = pn.pronto / pn.porcoes;
+    escolher({ id: 'pn' + pn.id, nome: pn.nome, kcal: v.kcal, p: v.p, c: v.c, gd: v.gd, fonte: 'panela' }, { g: Math.round(porc), porcaoG: porc }); } return true; }
+  return false;
+}
+
+const TABS_BASE = [['taverna', 'Taverna', 'ic_taverna'], ['missoes', 'Missões', 'ic_missoes'], ['diario', 'Diário', 'ic_diario'], ['chefao', 'Chefão', 'coracao']];
+const tabsDe = h => (h === 'C' ? [...TABS_BASE.slice(0, 3), ['comida', 'Comida', 'ic_comida'], TABS_BASE[3]] : TABS_BASE);
 // ---------- aviso de atualização ----------
 let novaVersao = null, avisoApk = '';
 const APK_URL = 'https://github.com/godofdovah/treino-casal-rpg/releases/download/apk/treino-rpg.apk';
@@ -839,10 +1083,10 @@ function render() {
   if (modo === 'local') avisos.push(fb ? 'Salvando só neste celular por enquanto. O progresso de um não aparece no outro.' : 'Sem internet. Suas marcações ficam salvas aqui e sobem quando a conexão voltar.');
   if (semPermissao) avisos.push('Esta conta não tem permissão para salvar no banco. Confira as regras do Firestore. Por enquanto, salvando só neste celular.');
   if (modo === 'carregando') avisos.push('Conectando…');
-  const corpo = tela === 'missoes' ? telaMissoes() : tela === 'desafio' ? telaDesafio() : tela === 'diario' ? telaDiario() : tela === 'chefao' ? telaChefao() : telaTaverna();
+  const corpo = tela === 'missoes' ? telaMissoes() : tela === 'desafio' ? telaDesafio() : tela === 'diario' ? telaDiario() : tela === 'chefao' ? telaChefao() : tela === 'comida' && eu === 'C' ? telaComida() : telaTaverna();
   main.innerHTML = bannerAtualizacao() + avisos.map(a => `<div class="aviso">${a}</div>`).join('') + corpo;
   const navAtual = tela === 'desafio' ? 'missoes' : tela;
-  document.getElementById('nav').innerHTML = TABS.map(([k, l, ic]) => `<button data-go="${k}" ${k === navAtual ? 'aria-current="page"' : ''}><img src="img/${ic}.png" alt="">${l}</button>`).join('');
+  document.getElementById('nav').innerHTML = tabsDe(eu).map(([k, l, ic]) => `<button data-go="${k}" ${k === navAtual ? 'aria-current="page"' : ''}><img src="img/${ic}.png" alt="">${l}</button>`).join('');
   if (!eu) {
     const m = document.getElementById('modal');
     const em = document.getElementById('lgEmail'), se = document.getElementById('lgSenha');
@@ -858,6 +1102,7 @@ function render() {
     const k = kcalEsteira(n(f.min), n(f.incl) || 0, n(f.vel), n(f.peso)); const p = document.getElementById('stPrev'); if (p) { p.textContent = k ? k + ' kcal' : '—'; p.style.color = ''; }
   }); });
   if (kg) kg.addEventListener('input', e => { const t = tabTreino || treinoSugerido(); mudarCarga(t + exIdx(t), e.target.value); });
+  if (tela === 'comida') ligarComida();
   const selTipo = document.getElementById('tipoCarga');
   if (selTipo) selTipo.addEventListener('change', e => {
     const t = tabTreino || treinoSugerido(); const key = t + exIdx(t);
@@ -888,6 +1133,7 @@ document.addEventListener('click', e => {
   if (ds.exNav) { exAtual = Math.max(0, exAtual + Number(ds.exNav)); render(); window.scrollTo(0, 0); return; }
   if (ds.set) { const t = tabTreino || treinoSugerido(); marcar(t, exIdx(t), +ds.set); return; }
   if (ds.subir) { const t = tabTreino || treinoSugerido(); const key = t + exIdx(t); mudarCarga(key, ((cargas[eu] || {})[key] || 0) + Number(ds.subir)); render(); return; }
+  if (cliqueComida(ds)) return;
   if (ds.go) { if (ds.treino) tabTreino = ds.treino; tela = ds.go; render(); window.scrollTo(0, 0); }
 });
 
@@ -937,6 +1183,16 @@ function conectarBanco() {
     if (modo !== 'db') Object.keys(regs).forEach(id => { if (!novos[id] && regs[id].heroi === eu) { novos[id] = regs[id]; salvarPend(id); } });
     regs = novos; modo = 'db'; salvarLocal(); render();
   }, err => { clearTimeout(timer); if (err && err.code === 'permission-denied') semPermissao = true; modo = 'local'; render(); if (usuario) setTimeout(() => { if (usuario && modo !== 'db') conectarBanco(); }, 15000); }));
+  if (eu === 'C') {
+    pararOuvir.push(db.collection('comida').onSnapshot(snap => {
+      snap.docs.forEach(d => { const r = limparComida(d.data()); if (r && r.heroi === eu && !pendentes.has('comida_' + d.id)) comidaDias[d.id] = r; });
+      LS.set('treino_comida', comidaDias); if (tela === 'comida' && !comidaSel) render();
+    }, () => {}));
+    pararOuvir.push(db.collection('panelas').onSnapshot(snap => {
+      snap.docs.forEach(d => { if (d.id === eu && !pendentes.has('panelas_' + eu)) panelas = limparPanelas((d.data() || {}).lista); });
+      LS.set('treino_panelas', panelas); if (tela === 'comida' && !comidaSel && !panelaNova) render();
+    }, () => {}));
+  }
   pararOuvir.push(db.collection('saude').onSnapshot(snap => {
     snap.docs.forEach(d => { const r = limparSaude(d.data()); if (r && !pendentes.has('saude_' + d.id)) saude[d.id] = r; });
     LS.set('treino_saude', saude); if (tela !== 'desafio') render();
