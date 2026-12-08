@@ -164,7 +164,7 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '07/12 21:10';
+const VERSAO = '08/12 17:50';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
@@ -276,7 +276,7 @@ async function flush() {
 }
 let cargaTimer = null;
 function mudarCarga(key, v) {
-  const n = Math.max(0, Math.min(999, Number(String(v).replace(',', '.')) || 0));
+  const n = Math.max(0, Math.min(999, numBR(v) || 0));
   cargas[eu] = Object.assign({}, cargas[eu], { [key]: n });
   salvarLocal();
   const out = document.getElementById('aqkg'); if (out) out.textContent = textoAquecimento(n, tipoDe(eu, key));
@@ -284,6 +284,8 @@ function mudarCarga(key, v) {
   anotarCarga(key[0], Number(key.slice(1)));
   clearTimeout(cargaTimer); cargaTimer = setTimeout(() => { cargaTimer = null; salvar('carga_' + eu); }, 900);
 }
+// aceita 1,2 e 1.2 (teclado brasileiro manda vírgula)
+const numBR = v => Number(String(v == null ? '' : v).trim().replace(/\s/g, '').replace(',', '.'));
 const kgFmt = n => (Math.round(n * 2) / 2).toString().replace('.', ',');
 const tipoDe = (h, key) => { const t = ((perfil[h] || {}).tipos || {})[key]; return TIPOS[t] && (TIPO_TROCAVEL[key] || []).includes(t) ? t : TIPO_PADRAO[key] || 'maquina'; };
 function totalCarga(kg, tipo) { return tipo === 'barra' ? kg * 2 + BARRA_KG : tipo === 'halter' || tipo === 'lado' ? kg * 2 : kg; }
@@ -525,8 +527,8 @@ function blocoCardio(t) {
   const ult = Object.values(regs).filter(x => x.heroi === eu && x.esteira).sort((a, b) => (a.data < b.data ? 1 : -1))[0];
   const base = rascEsteira && rascEsteira.t === t ? rascEsteira : { t, incl: e ? e.incl : ult ? ult.esteira.incl : '', vel: e ? e.vel : ult ? ult.esteira.vel : 5, min: e ? e.min : CARDIO_MIN, peso: perfil[eu].peso || '' };
   rascEsteira = base;
-  const prev = kcalEsteira(Number(base.min), Number(base.incl), Number(base.vel), Number(base.peso));
-  const campo = (id, rot, val, passo) => `<label style="display:flex;flex-direction:column;gap:3px;font-size:13px;color:#E4D3B5;flex:1;min-width:0">${rot}<input class="kg" id="${id}" type="number" inputmode="decimal" step="${passo}" min="0" value="${val}" style="width:100%;min-height:46px;font-size:18px"></label>`;
+  const prev = kcalEsteira(numBR(base.min), numBR(base.incl), numBR(base.vel), numBR(base.peso));
+  const campo = (id, rot, val, passo) => `<label style="display:flex;flex-direction:column;gap:3px;font-size:13px;color:#E4D3B5;flex:1;min-width:0">${rot}<input class="kg" id="${id}" type="text" inputmode="decimal" step="${passo}" min="0" value="${val}" style="width:100%;min-height:46px;font-size:18px"></label>`;
   const form = `<div style="display:flex;flex-direction:column;gap:8px;background:#120E20;border:3px solid #0D0B14;padding:10px">
     <div class="gold" style="font-weight:800;font-size:15px">SUA ESTEIRA</div>
     <div class="row" style="gap:8px">${campo('stIncl', 'Inclinação %', base.incl, '0.5')}${campo('stVel', 'Velocidade km/h', base.vel, '0.1')}</div>
@@ -546,7 +548,7 @@ function lerFormEsteira() {
 }
 function salvarEsteira() {
   const f = lerFormEsteira(); if (!f || !eu) return;
-  const num = x => Number(String(x).replace(',', '.'));
+  const num = x => numBR(x);
   const min = num(f.min), incl = num(f.incl) || 0, vel = num(f.vel), peso = num(f.peso);
   if (!(min > 0) || !(vel > 0) || !(peso > 20)) { alertaEsteira('Preencha tempo, velocidade e peso.'); return; }
   if (perfil[eu].peso !== peso) { perfil[eu] = Object.assign({}, perfil[eu], { peso }); salvar('perfil_' + eu); }
@@ -957,13 +959,13 @@ function escolher(x, extra) { comidaSel = Object.assign({}, x, extra || {}); ren
 
 function cartaoSelecionado() {
   const x = comidaSel; if (!x) return '';
-  const g = x.gAtual != null ? x.gAtual : x.g || 100; const it = itemDe(x, Number(g) || 0);
+  const g = x.gAtual != null ? x.gAtual : x.g || 100; const it = itemDe(x, numBR(g) || 0);
   const destino = x.paraPanela ? 'NA PANELA' : 'ADICIONAR';
   return `<div class="missao" id="selBox" style="display:flex;flex-direction:column;gap:8px">
     <div class="row" style="justify-content:space-between;gap:8px"><b style="font-size:16px">${esc(x.nome)}</b><span class="row" style="gap:2px">${x.paraPanela ? '' : `<button class="mut" data-fav-toggle style="background:none;border:0;font-size:13px;min-height:44px;white-space:nowrap">${meusFavs().some(f => f.id === x.id) ? '★ Favorito' : '☆ Favoritar'}</button>`}<button class="mut" data-com-cancelar style="background:none;border:0;font-size:22px;min-width:44px;min-height:44px" aria-label="Cancelar">×</button></span></div>
     <div style="font-size:13px;color:#E4D3B5">Em 100 g: ${Math.round(x.kcal)} kcal · P ${um(x.p)} · C ${um(x.c)} · G ${um(x.gd)}${x.fonte === 'OFF' ? ' · Open Food Facts' : x.fonte === 'panela' ? ' · sua panela' : x.fonte === 'meu' ? ' · criado por você' : ' · TACO'}</div>
     ${x.obs ? `<div class="mut" style="font-size:12px">${esc(x.obs)}</div>` : ''}
-    <div class="row" style="gap:8px;flex-wrap:wrap"><label class="row" style="gap:6px;font-size:16px">Quantidade <input class="kg" id="selG" type="number" inputmode="decimal" min="0" value="${g}" style="width:90px"> g</label>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><label class="row" style="gap:6px;font-size:16px">Quantidade <input class="kg" id="selG" type="text" inputmode="decimal" min="0" value="${g}" style="width:90px"> g</label>
       ${x.un === 'ovo' ? [1, 2, 3].map(n => `<button class="btn-sec" data-com-g="${n * OVO_G}" style="width:auto;min-height:40px;padding:0 10px;font-size:13px">${n} ovo${n > 1 ? 's' : ''}</button>`).join('') : ''}
       ${x.porcaoG ? `<button class="btn-sec" data-com-g="${Math.round(x.porcaoG)}" style="width:auto;min-height:40px;padding:0 10px;font-size:13px">1 porção (${Math.round(x.porcaoG)} g)</button>` : ''}</div>
     <div class="row" style="justify-content:space-between;gap:8px"><span id="selPrev" style="font-size:15px"><b class="gold">${it.kcal} kcal</b> · P ${um(it.p)} · C ${um(it.c)} · G ${um(it.gd)}</span>
@@ -1038,7 +1040,7 @@ function sugestoesAlimento() {
 }
 function formAlimento() {
   const a = alimentoNovo; const e = a.escolhido;
-  const campo = (id, rot, v) => `<label style="display:flex;flex-direction:column;gap:3px;font-size:13px;color:#E4D3B5;flex:1;min-width:0">${rot}<input class="kg" id="${id}" type="number" inputmode="decimal" value="${esc(v)}" style="width:100%;min-height:46px;font-size:17px"></label>`;
+  const campo = (id, rot, v) => `<label style="display:flex;flex-direction:column;gap:3px;font-size:13px;color:#E4D3B5;flex:1;min-width:0">${rot}<input class="kg" id="${id}" type="text" inputmode="decimal" value="${esc(v)}" style="width:100%;min-height:46px;font-size:17px"></label>`;
   return `<b class="gold" style="font-size:15px">CRIAR ALIMENTO</b>
     <input class="campo" id="aliNome" placeholder="Nome do alimento (ex.: banana, iogurte)" value="${esc(a.nome)}" autocomplete="off">
     <div id="aliSug" style="display:flex;flex-direction:column;gap:6px">${e ? '' : sugestoesAlimento()}</div>
@@ -1074,7 +1076,7 @@ function resultadosTaco() {
 function telaPanelas() {
   if (panelaNova) {
     const pn = panelaNova; const t = somaItens(pn.ing);
-    const pronto = Number(pn.pronto) || 0, porcoes = Math.max(1, Math.round(Number(pn.porcoes) || 1));
+    const pronto = numBR(pn.pronto) || 0, porcoes = Math.max(1, Math.round(numBR(pn.porcoes) || 1));
     const porc = pronto ? pronto / porcoes : 0;
     return `<b class="gold" style="font-size:15px">NOVA PANELA</b>
       <input class="campo" id="pnNome" placeholder="Nome (ex.: Frango desfiado da semana)" value="${esc(pn.nome)}">
@@ -1082,8 +1084,8 @@ function telaPanelas() {
       ${pn.ing.length ? pn.ing.map((x, k) => `<div class="row" style="justify-content:space-between;font-size:14px;gap:6px"><span>${esc(x.nome)} · ${um(x.g)} g</span><span class="row" style="gap:4px"><b class="gold">${x.kcal} kcal</b><button class="mut" data-pn-del="${k}" aria-label="Tirar" style="background:none;border:0;font-size:20px;min-width:40px;min-height:40px">×</button></span></div>`).join('') : '<div class="mut" style="font-size:13px">Nenhum ingrediente ainda.</div>'}
       <input class="campo" id="pnQ" placeholder="Buscar ingrediente cru na TACO (ex.: frango cru)" value="${esc(comidaQ)}" autocomplete="off">
       <div id="comRes" style="display:flex;flex-direction:column;gap:6px">${comidaQ ? resultadosTaco() : ''}</div>
-      <div class="row" style="gap:8px"><label style="flex:1;font-size:13px;color:#E4D3B5;display:flex;flex-direction:column;gap:3px">Peso pronto (g)<input class="kg" id="pnPronto" type="number" inputmode="decimal" value="${pn.pronto || ''}" style="width:100%"></label>
-        <label style="flex:1;font-size:13px;color:#E4D3B5;display:flex;flex-direction:column;gap:3px">Porções<input class="kg" id="pnPorcoes" type="number" inputmode="numeric" value="${pn.porcoes || ''}" style="width:100%"></label></div>
+      <div class="row" style="gap:8px"><label style="flex:1;font-size:13px;color:#E4D3B5;display:flex;flex-direction:column;gap:3px">Peso pronto (g)<input class="kg" id="pnPronto" type="text" inputmode="decimal" value="${pn.pronto || ''}" style="width:100%"></label>
+        <label style="flex:1;font-size:13px;color:#E4D3B5;display:flex;flex-direction:column;gap:3px">Porções<input class="kg" id="pnPorcoes" type="text" inputmode="numeric" value="${pn.porcoes || ''}" style="width:100%"></label></div>
       <div style="font-size:15px" id="pnRes">${pronto && t.g ? `Cada porção: <b class="gold">${Math.round(porc)} g</b> · ${Math.round(t.kcal / porcoes)} kcal · P ${um(t.p / porcoes)} · C ${um(t.c / porcoes)} · G ${um(t.gd / porcoes)}` : 'Pese a panela pronta (sem a panela) e diga em quantas porções vai dividir.'}</div>
       <div class="grid2"><button class="btn-sec" data-pn-cancelar>CANCELAR</button><button class="btn-ouro" data-pn-salvar>SALVAR PANELA</button></div>`;
   }
@@ -1102,10 +1104,10 @@ function ligarComida() {
   if (an && alimentoNovo) an.addEventListener('input', e => { alimentoNovo.nome = e.target.value; alimentoNovo.off = null; alimentoNovo.offMsg = ''; const sg = document.getElementById('aliSug'); if (sg && !alimentoNovo.escolhido) sg.innerHTML = sugestoesAlimento(); });
   [['aliBase', 'base'], ['aliPorcao', 'porcao'], ['aliKcal', 'kcal'], ['aliP', 'p'], ['aliC', 'c'], ['aliG', 'gd']].forEach(([id, k]) => { const el = document.getElementById(id); if (el && alimentoNovo) el.addEventListener('input', e => { alimentoNovo[k] = e.target.value; }); });
   const sg = document.getElementById('selG');
-  if (sg) sg.addEventListener('input', e => { if (!comidaSel) return; comidaSel.gAtual = e.target.value; const it = itemDe(comidaSel, Number(e.target.value) || 0); const pv = document.getElementById('selPrev'); if (pv) pv.innerHTML = `<b class="gold">${it.kcal} kcal</b> · P ${um(it.p)} · C ${um(it.c)} · G ${um(it.gd)}`; });
+  if (sg) sg.addEventListener('input', e => { if (!comidaSel) return; comidaSel.gAtual = e.target.value; const it = itemDe(comidaSel, numBR(e.target.value) || 0); const pv = document.getElementById('selPrev'); if (pv) pv.innerHTML = `<b class="gold">${it.kcal} kcal</b> · P ${um(it.p)} · C ${um(it.c)} · G ${um(it.gd)}`; });
   [['pnNome', 'nome'], ['pnPronto', 'pronto'], ['pnPorcoes', 'porcoes']].forEach(([id, k]) => { const el = document.getElementById(id); if (el && panelaNova) el.addEventListener('input', e => {
     panelaNova[k] = e.target.value; if (k === 'nome') return;
-    const t = somaItens(panelaNova.ing); const pronto = Number(panelaNova.pronto) || 0, porcoes = Math.max(1, Math.round(Number(panelaNova.porcoes) || 1));
+    const t = somaItens(panelaNova.ing); const pronto = numBR(panelaNova.pronto) || 0, porcoes = Math.max(1, Math.round(numBR(panelaNova.porcoes) || 1));
     const out = document.getElementById('pnRes'); if (out) out.innerHTML = pronto && t.g ? `Cada porção: <b class="gold">${Math.round(pronto / porcoes)} g</b> · ${Math.round(t.kcal / porcoes)} kcal · P ${um(t.p / porcoes)} · C ${um(t.c / porcoes)} · G ${um(t.gd / porcoes)}` : 'Pese a panela pronta (sem a panela) e diga em quantas porções vai dividir.';
   }); });
 }
@@ -1121,7 +1123,7 @@ function cliqueComida(ds) {
   if ('favPadrao' in ds) { salvarFavs(favPadrao()); favEditar = false; render(); return true; }
   if ('favToggle' in ds) { if (!comidaSel) return true; const l = meusFavs(); const k = l.findIndex(f => f.id === comidaSel.id);
     if (k >= 0) salvarFavs(l.filter((_, j) => j !== k));
-    else salvarFavs([...l, { id: comidaSel.id || ('x' + Date.now()), rot: String(comidaSel.nome).split(',')[0].slice(0, 28), nome: comidaSel.nome, kcal: comidaSel.kcal, p: comidaSel.p, c: comidaSel.c, gd: comidaSel.gd, fonte: comidaSel.fonte || 'meu', g: Number(comidaSel.gAtual || comidaSel.g) || 100, un: comidaSel.un || '', obs: comidaSel.obs || '' }]);
+    else salvarFavs([...l, { id: comidaSel.id || ('x' + Date.now()), rot: String(comidaSel.nome).split(',')[0].slice(0, 28), nome: comidaSel.nome, kcal: comidaSel.kcal, p: comidaSel.p, c: comidaSel.c, gd: comidaSel.gd, fonte: comidaSel.fonte || 'meu', g: numBR(comidaSel.gAtual || comidaSel.g) || 100, un: comidaSel.un || '', obs: comidaSel.obs || '' }]);
     render(); return true; }
   if ('aliNovo' in ds) { alimentoNovo = { nome: '', base: 100, kcal: '', p: '', c: '', gd: '', porcao: '', escolhido: null, manual: false, off: null, offMsg: '' }; comidaAba = 'fav'; render(); return true; }
   if (ds.aliSug && alimentoNovo) { const a = alimentoNovo; const k = Number(ds.aliSug.slice(1)); const x = ds.aliSug[0] === 't' ? (a.sugT || [])[k] : (a.off || [])[k];
@@ -1131,7 +1133,7 @@ function cliqueComida(ds) {
   if ('aliOff' in ds) { buscarOffAlimento(); return true; }
   if ('aliCancelar' in ds) { alimentoNovo = null; render(); return true; }
   if ('aliSalvar' in ds) {
-    const a = alimentoNovo; const num = v => Number(String(v).replace(',', '.'));
+    const a = alimentoNovo; const num = v => numBR(v);
     const out = document.getElementById('aliMsg');
     if (a.escolhido) { const e = a.escolhido; a.base = 100; a.kcal = e.kcal; a.p = e.p; a.c = e.c; a.gd = e.gd; }
     else if (!a.manual && a.sugT && a.sugT.length === 1) { const e = a.sugT[0]; a.base = 100; a.kcal = e.kcal; a.p = e.p; a.c = e.c; a.gd = e.gd; }
@@ -1147,7 +1149,7 @@ function cliqueComida(ds) {
   if ('comCancelar' in ds) { comidaSel = null; render(); return true; }
   if (ds.comG) { if (comidaSel) { comidaSel.gAtual = ds.comG; render(); } return true; }
   if ('comAdd' in ds) {
-    const el = document.getElementById('selG'); const g = Number(el ? el.value : comidaSel.g) || 0;
+    const el = document.getElementById('selG'); const g = numBR(el ? el.value : comidaSel.g) || 0;
     if (!comidaSel || !(g > 0)) return true;
     const it = itemDe(comidaSel, g);
     if (comidaSel.paraPanela && panelaNova) { panelaNova.ing.push(it); comidaQ = ''; } else adicionarNoDia(it);
@@ -1156,7 +1158,7 @@ function cliqueComida(ds) {
   if ('pnCancelar' in ds) { panelaNova = null; comidaSel = null; comidaQ = ''; render(); return true; }
   if (ds.pnDel) { if (panelaNova) panelaNova.ing.splice(Number(ds.pnDel), 1); render(); return true; }
   if ('pnSalvar' in ds) {
-    const pn = panelaNova; const pronto = Number(pn.pronto) || 0, porcoes = Math.round(Number(pn.porcoes) || 0);
+    const pn = panelaNova; const pronto = numBR(pn.pronto) || 0, porcoes = Math.round(numBR(pn.porcoes) || 0);
     const out = document.getElementById('pnRes');
     if (!pn.ing.length || !(pronto > 0) || !(porcoes > 0)) { if (out) { out.textContent = 'Falta ingrediente, peso pronto ou número de porções.'; out.style.color = '#FF7A7A'; } return true; }
     panelas = [...panelas, { id: Date.now().toString(36), nome: (pn.nome || 'Panela').trim(), ing: pn.ing, pronto, porcoes, criado: hoje() }];
@@ -1217,7 +1219,7 @@ function render() {
   const kg = document.getElementById('kg');
   if (foco) { const el = document.getElementById(foco.id); if (el) { el.value = foco.v; el.focus(); } }
   ['stIncl', 'stVel', 'stMin', 'stPeso'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('input', () => {
-    const f = lerFormEsteira(); const n = x => Number(String(x).replace(',', '.'));
+    const f = lerFormEsteira(); const n = x => numBR(x);
     const k = kcalEsteira(n(f.min), n(f.incl) || 0, n(f.vel), n(f.peso)); const p = document.getElementById('stPrev'); if (p) { p.textContent = k ? k + ' kcal' : '—'; p.style.color = ''; }
   }); });
   if (kg) kg.addEventListener('input', e => { const t = tabTreino || treinoSugerido(); mudarCarga(t + exIdx(t), e.target.value); });
