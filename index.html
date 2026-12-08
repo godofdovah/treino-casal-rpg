@@ -164,7 +164,7 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '07/12 20:40';
+const VERSAO = '07/12 21:10';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
@@ -357,7 +357,19 @@ function limparSaude(d) {
   return { data: d.data, heroi: d.heroi, passos: num(d.passos), kcalAtivas: num(d.kcalAtivas), kcalTotais: num(d.kcalTotais), treinos, atualizado: Number(d.atualizado) || 0 };
 }
 for (const k of Object.keys(saude)) { const r = limparSaude(saude[k]); if (r) saude[k] = r; else delete saude[k]; }
-const saudeDe = (h, data) => saude[idSaude(data || hoje(), h)] || null;
+// O Samsung Health não repassa todo o gasto basal para a Conexão Saúde. Então o app calcula como o Samsung:
+// basal (Mifflin-St Jeor, contado até a hora atual) + calorias de atividade, e fica com o maior entre isso e o total recebido.
+const CORPO = { C: { altura: 176, idade: 34, sexo: 'm', peso: 120 }, L: { altura: 165, idade: 35, sexo: 'f', peso: 97 } };
+function basalDia(h) {
+  const c = CORPO[h]; const peso = (perfil[h] && perfil[h].peso) || c.peso;
+  return 10 * peso + 6.25 * c.altura - 5 * c.idade + (c.sexo === 'm' ? 5 : -161);
+}
+function kcalDoDia(h, r) {
+  const agora = new Date(); const frac = r.data === hoje() ? (agora.getHours() * 60 + agora.getMinutes()) / 1440 : r.data < hoje() ? 1 : 0;
+  const ativas = r.kcalAtivas || r.treinos.reduce((t, w) => t + w.kcal, 0);
+  return Math.round(Math.max(r.kcalTotais || 0, basalDia(h) * frac + ativas));
+}
+const saudeDe = (h, data) => { const r = saude[idSaude(data || hoje(), h)]; return r ? Object.assign({}, r, { kcalTotais: kcalDoDia(h, r), kcalRecebido: r.kcalTotais }) : null; };
 const kcalTreinos = r => (r ? r.treinos.reduce((s, t) => s + t.kcal, 0) : 0);
 const kmFmt = m => (m / 1000).toFixed(1).replace('.', ',');
 
