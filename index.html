@@ -164,7 +164,7 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '11/12 09:45';
+const VERSAO = '11/12 09:55';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
@@ -494,7 +494,7 @@ function painelRelogio() {
     const lista = dias.slice().reverse().filter(s => gPer === 'semana' || saudeDe('C', s) || saudeDe('L', s))
       .map(s => `<div style="${grade};padding:5px 0;border-top:2px solid #0D0B14"><span style="font-size:13px">${dataBonita(s)}</span>${cel(eu || 'C', s)}${cel(outro(eu || 'C'), s)}</div>`).join('')
       || `<div class="mut" style="font-size:14px">Sem dados do relógio nesse período.</div>`;
-    const tot = h => { const t = somaDias(h, dias); return `<div style="text-align:right;font-size:13px"><b>${nf(t.passos)}</b> <span class="mut">passos</span><br><b class="gold">${nf(t.kcal)}</b> <span class="mut">kcal</span><br><span class="mut">média ${t.comDado ? nf(t.kcal / t.comDado) : 0} kcal/dia</span><br><span class="mut">${t.n} treinos · ${nf(t.kcalTreino)} kcal</span></div>`; };
+    const tot = h => { const t = somaDias(h, dias); return `<div style="text-align:right;font-size:13px"><b>${nf(t.passos)}</b> <span class="mut">passos</span><br><b class="gold">${nf(t.kcal)}</b> <span class="mut">kcal</span><br><span class="mut">média ${t.comDado ? nf(t.kcal / t.comDado) : 0} kcal/dia</span><br><span class="mut">${t.n} treinos · ${nf(t.kcalTreino)} kcal</span>${h === eu ? linhaDeficitPeriodo(dias) : ''}</div>`; };
     corpo = `<div style="${grade}"><span></span><span class="${HEROI[eu || 'C'].css}" style="font-weight:800;text-align:right">${HEROI[eu || 'C'].nome}</span><span class="${HEROI[outro(eu || 'C')].css}" style="font-weight:800;text-align:right">${HEROI[outro(eu || 'C')].nome}</span></div>
       <div style="${grade};background:#120E20;padding:6px;border:3px solid #0D0B14"><span class="gold" style="font-weight:800">TOTAL</span>${tot(eu || 'C')}${tot(outro(eu || 'C'))}</div>
       <div>${lista}</div>`;
@@ -982,12 +982,31 @@ function cartaoSelecionado() {
 }
 
 // saldo do dia: o que o relógio diz que gastou menos o que foi anotado na aba Comida (só do próprio dono)
+// déficit de um período: soma (gastou − comeu) dos dias já fechados que têm comida anotada e gasto do relógio
+function deficitPeriodo(dias) {
+  let saldo = 0, n = 0, gastou = 0, comeu = 0;
+  dias.forEach(d => {
+    if (d >= hoje()) return;
+    const c = comidaDias[d + '_' + eu]; const r = saudeDe(eu, d);
+    const k = c ? somaItens(c.itens).kcal : 0; if (!k || !r || !r.kcalTotais) return;
+    saldo += r.kcalTotais - k; gastou += r.kcalTotais; comeu += k; n++;
+  });
+  return { saldo: Math.round(saldo), n, gastou, comeu };
+}
+function linhaDeficitPeriodo(dias) {
+  const d = deficitPeriodo(dias);
+  if (!d.n) return '<br><span class="mut">déficit: anote a comida</span>';
+  return `<br><b style="color:${d.saldo >= 0 ? '#6BD66B' : '#FF7A7A'}">${nf(Math.abs(d.saldo))}</b> <span class="mut">${d.saldo >= 0 ? 'déficit' : 'acima'} em ${d.n} dia${d.n > 1 ? 's' : ''}</span><br><span class="mut">≈ ${(Math.abs(d.saldo) / 7700).toFixed(2).replace('.', ',')} kg de gordura</span>`;
+}
+function diasDaSemana() { const ini = inicioSemana(); const l = []; for (let k = 0; k < 7; k++) { const d = new Date(ini); d.setDate(ini.getDate() + k); l.push(ymd(d)); } return l; }
 function linhaSaldo(r) {
   const c = comidaDias[hoje() + '_' + eu]; const comeu = c ? Math.round(somaItens(c.itens).kcal) : 0;
   const gastou = r && r.kcalTotais ? r.kcalTotais : 0;
-  if (!comeu || !gastou) return `<span class="mut" style="font-size:12px">${!comeu ? 'Anote a comida para ver o déficit' : 'Déficit: falta o gasto do relógio'}</span>`;
+  const sem = deficitPeriodo(diasDaSemana());
+  const semana = sem.n ? `<span class="mut" style="font-size:12px">semana: <b style="color:${sem.saldo >= 0 ? '#6BD66B' : '#FF7A7A'}">${nf(Math.abs(sem.saldo))}</b> ${sem.saldo >= 0 ? 'déficit' : 'acima'}</span>` : '';
+  if (!comeu || !gastou) return `<span class="mut" style="font-size:12px">${!comeu ? 'Anote a comida para ver o déficit' : 'Déficit: falta o gasto do relógio'}</span>` + semana;
   const saldo = gastou - comeu;
-  return `<span title="Gastou ${nf(gastou)} · comeu ${nf(comeu)}"><b style="color:${saldo >= 0 ? '#6BD66B' : '#FF7A7A'}">${nf(Math.abs(saldo))}</b> <span class="mut">${saldo >= 0 ? 'déficit' : 'acima'}</span></span><span class="mut" style="font-size:11px">comeu ${nf(comeu)} kcal</span>`;
+  return `<span title="Gastou ${nf(gastou)} · comeu ${nf(comeu)}"><b style="color:${saldo >= 0 ? '#6BD66B' : '#FF7A7A'}">${nf(Math.abs(saldo))}</b> <span class="mut">${saldo >= 0 ? 'déficit hoje' : 'acima hoje'}</span></span><span class="mut" style="font-size:11px">comeu ${nf(comeu)} kcal</span>` + semana;
 }
 function telaComida() {
   const data = diaComida(); const r = comidaDias[idComida(data)]; const itens = r ? r.itens : []; const t = somaItens(itens);
