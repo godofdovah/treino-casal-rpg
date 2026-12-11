@@ -164,7 +164,7 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '11/12 10:00';
+const VERSAO = '11/12 10:05';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
@@ -663,14 +663,14 @@ const blocos = (r, i, h, t) => {
 function telaTaverna() {
   const t = tabTreino || treinoSugerido();
   const dano = danoSemana(), hp = Math.max(0, HP_CHEFAO - dano.C - dano.L);
-  const herois = ['C', 'L'].map(h => { const s = stats(h); return `
+  const herois = [eu || 'C', outro(eu || 'C')].map(h => { const s = stats(h); return `
     <div class="painel" style="padding:8px">
       <div class="row">${avatar(h, 52)}<div style="min-width:0"><div style="font-weight:800;font-size:17px">${HEROI[h].nome}${h === eu ? ' <span class="mut" style="font-size:13px">(você)</span>' : ''}</div><div class="mut" style="font-size:14px">${HEROI[h].classe}</div></div></div>
       ${(() => { const r = saudeDe(h); return `<div style="display:flex;flex-direction:column;gap:2px;margin-top:6px;font-size:14px"><span><b>${r ? r.passos.toLocaleString('pt-BR') : '—'}</b> <span class="mut">passos hoje</span></span><span><b class="gold">${r && r.kcalTotais ? r.kcalTotais.toLocaleString('pt-BR') : '—'}</b> <span class="mut">kcal hoje</span></span>${linhaSaldo(h, r)}</div>`; })()}
       <div class="row gold" style="justify-content:space-between;font-weight:800;font-size:14px;margin-top:8px"><span>NV ${s.nivel}</span><span>${s.xp} XP</span></div>
       <div class="bar" style="margin-top:4px"><div style="width:${s.pct}%;background:#6BD66B"></div></div>
     </div>`; }).join('');
-  const prog = ['C', 'L'].map(h => { const r = regDe(h, t); const n = TREINOS[t].lista.length; const f = exCount(r);
+  const prog = [eu || 'C', outro(eu || 'C')].map(h => { const r = regDe(h, t); const n = TREINOS[t].lista.length; const f = exCount(r);
     return `<div class="row"><span class="${HEROI[h].css}" style="width:64px;font-weight:800;font-size:15px">${HEROI[h].nome}</span><div class="row" style="gap:4px;flex:1">${Array.from({ length: n }, (_, i) => `<span style="flex:1;height:14px;border:2px solid #0D0B14;background:${exFeito(r, i) ? HEROI[h].cor : (r && r.feitos[i].some(Boolean) ? '#5A4128' : '#2A1D11')}"></span>`).join('')}</div><span style="font-weight:800;font-size:14px;width:30px;text-align:right">${f}/${n}</span></div>${r && r.finalizado && f < n ? `<div style="font-size:12px;color:#E4D3B5;margin:-2px 0 0 72px">${HEROI[h].nome} finalizou o treino</div>` : ''}`; }).join('');
   return `
   <div class="row" style="justify-content:space-between">
