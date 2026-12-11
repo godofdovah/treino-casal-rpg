@@ -164,7 +164,7 @@ const FB_CONFIG = {
   messagingSenderId: '526983877725',
   appId: '1:526983877725:web:4500b600c89e98bda369b4'
 };
-const VERSAO = '08/12 17:50';
+const VERSAO = '11/12 09:45';
 const EMAIL_LARISSA = 'larissapereira1991@gmail.com';
 const FB_V = '10.14.1';
 let fb = null, usuario = null, authPronto = false, loginErro = '', loginEnviando = false;
@@ -368,7 +368,12 @@ function basalDia(h) {
 }
 function kcalDoDia(h, r) {
   const agora = new Date(); const frac = r.data === hoje() ? (agora.getHours() * 60 + agora.getMinutes()) / 1440 : r.data < hoje() ? 1 : 0;
-  const ativas = r.kcalAtivas || r.treinos.reduce((t, w) => t + w.kcal, 0);
+  // o Samsung não repassa as "calorias da atividade": soma os treinos do relógio + o andar fora dos treinos, estimado pelos passos
+  // (ACSM: 0,1 ml O2/kg por metro andado, passo de ~0,75 m, 5 kcal por litro de O2)
+  const peso = (perfil[h] && perfil[h].peso) || CORPO[h].peso;
+  const passosTreino = r.treinos.reduce((t, w) => t + (w.m || 0) / 0.75, 0);
+  const passosFora = Math.max(0, (r.passos || 0) - passosTreino);
+  const ativas = r.kcalAtivas || (r.treinos.reduce((t, w) => t + w.kcal, 0) + passosFora * 0.75 * 0.1 * peso / 1000 * 5);
   return Math.round(Math.max(r.kcalTotais || 0, basalDia(h) * frac + ativas));
 }
 const saudeDe = (h, data) => { const r = saude[idSaude(data || hoje(), h)]; return r ? Object.assign({}, r, { kcalTotais: kcalDoDia(h, r), kcalRecebido: r.kcalTotais }) : null; };
@@ -409,7 +414,11 @@ async function sincronizarSaude(forcar) {
     const agg1 = async (tipo, origem) => { try { const r = await comTempo(Health.queryAggregated(Object.assign({ dataType: tipo, bucket: 'day' }, origem ? { dataOrigins: origem } : {}, q))); return (r && r.aggregatedData) || []; } catch (e) { return []; } };
     const agg = async tipo => {
       const [todos, samsung] = await Promise.all([agg1(tipo), agg1(tipo, ['com.sec.android.app.shealth'])]);
-      const m = {}; [...todos, ...samsung].forEach(a => { const k = ymd(new Date(a.startDate)); m[k] = Math.max(m[k] || 0, a.value || 0); });
+      const m = {}, ms = {};
+      samsung.forEach(a => { const k = ymd(new Date(a.startDate)); ms[k] = (ms[k] || 0) + (a.value || 0); });
+      todos.forEach(a => { const k = ymd(new Date(a.startDate)); m[k] = Math.max(m[k] || 0, a.value || 0); });
+      // passos: o "todos" junta o contador do próprio celular com o do Samsung e conta em dobro; fica só com o Samsung quando ele tem dado
+      Object.keys(ms).forEach(k => { m[k] = tipo === 'steps' && ms[k] > 0 ? ms[k] : Math.max(m[k] || 0, ms[k]); });
       return Object.entries(m).map(([k, v]) => ({ startDate: k + 'T12:00:00', value: v }));
     };
     (await agg('steps')).forEach(a => { const s = ymd(new Date(a.startDate)); if (dias[s]) dias[s].passos += a.value || 0; });

@@ -50,7 +50,8 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         val (passos, kcal) = try {
             val todos = ler(emptySet())
             val samsung = try { ler(setOf(DataOrigin("com.sec.android.app.shealth"))) } catch (e: Exception) { Pair(0L, 0.0) }
-            Pair(maxOf(todos.first, samsung.first), maxOf(todos.second, samsung.second))
+            // passos: o total geral conta o celular em dobro; usa o do Samsung Health quando existe
+            Pair(if (samsung.first > 0) samsung.first else todos.first, maxOf(todos.second, samsung.second))
         } catch (e: Exception) { erro("leitura: " + e.message); return Result.success() }
         if (passos == 0L && kcal < 1) return Result.success()
 
